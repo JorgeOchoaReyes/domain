@@ -1,0 +1,42 @@
+/* "What do you want done?": one box, the setup checked underneath, then the plan. */
+.modal.quick-modal { width: min(640px, calc(100vw - 24px)); }
+.qs { display: flex; flex-direction: column; gap: 12px; }
+.qs-lead { margin: 0; font-size: 16px; font-weight: 500; line-height: 1.45; }
+.modal .qs-label { margin: 4px 0 -4px; font-size: 20px; font-weight: 700; }
+.qs-box { display: flex; gap: 8px; align-items: flex-start; }
+.modal .qs-ask { flex: 1; min-width: 0; font: 500 17px/1.4 var(--font); color: var(--ink); padding: 12px 14px; border: var(--line); border-radius: var(--r-lg); background: #fff; resize: vertical; }
+.modal .qs-ask:focus { outline: 3px solid var(--accent); outline-offset: 2px; }
+.qs-ideas { display: flex; flex-wrap: wrap; gap: 8px; }
+.qs-setup { display: flex; flex-direction: column; margin-top: 4px; border: var(--line-thin); border-radius: var(--r-lg); background: #fff; overflow: hidden; }
+.qs-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+.qs-row + .qs-row { border-top: 2px solid var(--hairline); }
+.qs-row.todo { background: var(--warn-tint); }
+.qs-mark { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: var(--line-thin); border-radius: 50%; font-weight: 700; font-size: 13px; background: var(--paper-2); }
+.qs-row.ok .qs-mark { background: var(--good); }
+.qs-row.todo .qs-mark { background: var(--warn); }
+.qs-icon { font-size: 20px; }
+.qs-what { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.qs-what b { font-size: 15px; font-weight: 700; color: var(--ink); overflow-wrap: anywhere; }
+.qs-agent { font: 700 15px var(--font); color: var(--ink); padding: 3px 6px; border: var(--line-thin); border-radius: var(--r-sm); background: #fff; }
+.qs-row a.btn { text-decoration: none; }
+.qs-wait { text-align: center; padding: 26px 10px; }
+.qs-wait h3 { margin: 8px 0 6px; font-size: 21px; font-weight: 700; }
+.qs-wait p { margin: 0; color: var(--muted); font-weight: 500; overflow-wrap: anywhere; }
+.qs-spin { display: inline-block; font-size: 52px; animation: bob 1.4s ease-in-out infinite; }
+.qs-steps { margin: 0; padding: 0; list-style: none; counter-reset: s; display: flex; flex-direction: column; gap: 8px; }
+.qs-steps li { counter-increment: s; display: flex; align-items: center; gap: 8px; }
+.qs-steps li::before { content: counter(s); flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: var(--line-thin); border-radius: 50%; background: var(--warn); font-weight: 700; font-size: 14px; }
+.modal .qs-steps input { flex: 1; min-width: 0; font: 600 15px var(--font); color: var(--ink); padding: 9px 12px; border: var(--line-thin); border-radius: var(--r-md); background: #fff; }
+.qs-x { flex: none; width: 32px; height: 32px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font: 700 15px var(--font); cursor: pointer; }
+.qs-x:hover { background: var(--bad-tint); color: var(--ink); }
+.qs > .btn { align-self: flex-start; }
+.qs-note { margin: 0; font-size: 13px; font-weight: 500; color: var(--muted); line-height: 1.4; }
+@media (prefers-reduced-motion: reduce) { .qs-spin { animation: none; } }
+/* Something to set up first: that's what you see first. */
+.qs:has(.qs-row.todo) .qs-setup { order: -1; margin-top: 0; }
+.qs:has(.qs-row.todo) .qs-lead { order: -2; }
+@media (max-height: 700px) {
+  .qs { gap: 8px; }
+  .modal .qs-ask { min-height: 0; height: 64px; }
+  .qs-row { padding: 6px 12px; }
+}

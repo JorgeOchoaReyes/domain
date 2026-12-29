@@ -63,14 +63,20 @@ const urlOf = (name: string) => URLS[`../assets/kenney/${name}.glb`];
 
 /** Kenney's flat colors, warmed up to the office's palette. */
 const RECOLOR: Record<string, string> = {
-  wood: "#c98b5a",
-  metal: "#c9ced8",
-  metalLight: "#f1f3f6",
-  metalMedium: "#7d8597",
-  metalDark: "#3d405b",
-  lamp: "#ffe8a3",
-  plant: "#52b788",
-  carpetWhite: "#f4f1ea",
+  wood: "#a87b50",
+  metal: "#b4b4b0",
+  metalLight: "#e9e7e2",
+  metalMedium: "#77766f",
+  metalDark: "#33322f",
+  lamp: "#f4e6c8",
+  plant: "#5f8d57",
+  grass: "#6f8a4e",
+  leafsDark: "#4d6b45",
+  leafsGreen: "#5f8d57",
+  woodBark: "#6b4a33",
+  woodBarkDark: "#5a3f2c",
+  dirt: "#8b8678",
+  carpetWhite: "#f0ece3",
 };
 
 const loaders = new Map<string, GLTFLoader>();
@@ -268,7 +274,7 @@ export function buildProps(): Props {
   // --- just there ------------------------------------------------------------------
   // The kitchen counter: a blender by the sink, a toaster past the coffee.
   add(model("kitchenBlender", { height: 0.44, x: COUNTER_X, y: COUNTER_TOP, z: 20.55, rotY: Math.PI / 2 }));
-  add(model("toaster", { height: 0.24, x: COUNTER_X + 0.05, y: COUNTER_TOP, z: 23.6, rotY: Math.PI / 2, colors: { metal: "#ff8a5b" } }));
+  add(model("toaster", { height: 0.24, x: COUNTER_X + 0.05, y: COUNTER_TOP, z: 23.6, rotY: Math.PI / 2, colors: { metal: "#b4b4b0" } }));
   // The lobby: a bookcase by the way in, a coat rack by the front doors, a plant on the desk.
   const lobbyWest = PARTITIONS_X[1] + WALL_T / 2;
   add(model("bookcaseOpen", { height: 1.85, x: lobbyWest + 0.27, z: 19.3, rotY: Math.PI / 2 }));
@@ -359,7 +365,7 @@ export function buildProps(): Props {
 
   // --- the bin in your office: paper toss ------------------------------------------------
   const bn = PROPS.bin;
-  add(model("trashcan", { height: 0.6, x: bn.x, z: bn.z, colors: { metal: "#06d6a0" } }));
+  add(model("trashcan", { height: 0.6, x: bn.x, z: bn.z, colors: { metal: "#4b4944" } }));
   solid(bn.x, bn.z, 0.25, 0.25);
   const paper = new THREE.IcosahedronGeometry(0.07, 1);
   const paperMat = toon("#ffffff");
@@ -644,7 +650,7 @@ function fan(x: number, z: number): { group: THREE.Group; blades: THREE.Group } 
 /** A few rows of colored book spines for the lobby bookcase. */
 function books(x: number, z: number): THREE.Group {
   const g = new THREE.Group();
-  const colors = ["#ef476f", "#ffd166", "#06d6a0", "#118ab2", "#8338ec", "#f4a261"];
+  const colors = ["#8c3f36", "#c9a26b", "#4c6656", "#3e566b", "#5e505b", "#e4dccb"];
   let seed = 3;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (const y of [0.42, 0.88, 1.33]) {

@@ -143,7 +143,7 @@ export function openStandup(
         <h3>📣 Since last time</h3><ul class="su-list">${sinceHtml}</ul>
       </section>
       <section class="su-col su-plan">
-        <div class="su-joined" style="--tone:${tone?.color ?? "#ff8a5b"}">
+        <div class="su-joined" style="--tone:${tone?.color ?? "#b8502f"}">
           <div class="su-tone-big">${tone?.icon ?? "🔥"}</div>
           <div>
             <div class="su-kicker">${esc(session.startedBy)} ran the stand-up · ${left} min left</div>

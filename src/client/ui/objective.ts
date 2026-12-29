@@ -8,7 +8,7 @@ import { esc } from "./modal.js";
  * hire, plan, assign, review, ship. Click it to do it.
  */
 
-export type ObjectiveAction = "standup" | "hire" | "goals" | "roundup" | "hours" | "travel-game" | "laptop";
+export type ObjectiveAction = "ask" | "standup" | "hire" | "goals" | "roundup" | "hours" | "travel-game" | "laptop";
 
 export interface Objective {
   icon: string;
@@ -27,8 +27,8 @@ export function nextObjective(p: ProgressState, desks: Desk[], line: Presentatio
   if (!goal) {
     const shipped = p.goals.find((g) => g.doneAt);
     return shipped
-      ? { icon: "🏆", text: "Goal shipped! Hold a stand-up to pick the next one", key: "U", action: "standup" }
-      : { icon: "☀️", text: "Hold the stand-up: pick a goal and set the tone", key: "U", action: "standup" };
+      ? { icon: "🏆", text: "Shipped! What do you want done next?", key: "Y", action: "ask" }
+      : { icon: "✨", text: "Say what you want done", key: "Y", action: "ask" };
   }
   if (!staffed.length) return { icon: "🪑", text: "Hire a worker at a desk with a +", key: "T", action: "hire", goal };
   const stage = goalStage(goal);
@@ -43,7 +43,7 @@ export function nextObjective(p: ProgressState, desks: Desk[], line: Presentatio
       ? { icon: "📊", text: "The deck is ready — open it and present it", key: "G", action: "goals", goal }
       : { icon: "🚀", text: "Every task's done — ship it!", key: "G", action: "goals", goal };
   }
-  if (stage === "shipped") return { icon: "🏆", text: "Shipped! Hold a stand-up to pick the next goal", key: "U", action: "standup", goal };
+  if (stage === "shipped") return { icon: "🏆", text: "Shipped! What do you want done next?", key: "Y", action: "ask", goal };
   const todo = goal.tasks.filter((t) => t.status === "todo");
   const idle = staffed.filter((d) => d.worker!.status === "idle" && !goal.tasks.some((t) => t.deskId === d.id && t.status !== "done"));
   if (todo.length && idle.length) return { icon: "📋", text: `${todo.length} task${todo.length === 1 ? "" : "s"} to hand out · ${idle.length} worker${idle.length === 1 ? "" : "s"} free`, key: "G", action: "goals", goal };

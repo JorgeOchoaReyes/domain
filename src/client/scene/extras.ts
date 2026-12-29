@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CAMPFIRE, FLOOR, FOUNTAIN, PLAZA, POND, TV } from "../../shared/layout.js";
 import { angleTo, dist, model, store, type PropEvent, type PropSpot, type Props } from "./props.js";
+import { armchair } from "./furniture.js";
 import { INK, mesh, textSprite, toon } from "./toon.js";
 
 /**
@@ -177,9 +178,11 @@ export function addExtras(props: Props): Extras {
 
   // --- floor 2: a rug, an armchair, plants, lamps, a speaker ---------------------------------------
   const uadd = (o: THREE.Object3D) => upstairs.add(o);
-  uadd(model("rugRound", { height: 0.02, width: 3.4, x: 80, y: 0.006, z: 6.2 }));
-  uadd(model("loungeDesignChair", { height: 0.85, x: 82.7, z: 5.6, rotY: -Math.PI / 2 }));
-  solid(82.7, 5.6, 0.4, 0.45);
+  const seat = armchair(1);
+  seat.position.set(83.7, 0, 5.6);
+  seat.rotation.y = -Math.PI / 2;
+  uadd(seat);
+  solid(83.7, 5.6, 0.5, 0.55);
   for (const [x, z] of [
     [63.0, 13.0],
     [85.3, 13.0],

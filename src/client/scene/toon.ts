@@ -1,24 +1,47 @@
 import * as THREE from "three";
 
 /**
- * The cartoon look: flat-banded toon materials, a few cheap shapes, and text
- * drawn to canvas for labels, name tags and speech-bubble cards.
+ * The office's paint: matte, softly lit materials, a few cheap shapes, and text
+ * drawn to canvas for signs, name tags and the workers' badges.
  */
 
-export const INK = "#2b2d42";
-const FONT = 'Nunito, ui-rounded, "Segoe UI", system-ui, sans-serif';
+export const INK = "#26241f";
+
+/**
+ * The office's paint: whatever color it's asked for, mixed the way a designer
+ * would — candy brights come back as felt, clay, moss and ink; near-neutrals
+ * stay as they are.
+ */
+export function tone(color: THREE.ColorRepresentation): THREE.Color {
+  const c = new THREE.Color(color);
+  const hsl = { h: 0, s: 0, l: 0 };
+  c.getHSL(hsl, THREE.SRGBColorSpace);
+  const vivid = THREE.MathUtils.smoothstep(hsl.s * (1 - Math.abs(2 * hsl.l - 1)), 0.12, 0.55);
+  return c.setHSL(hsl.h, hsl.s * (1 - 0.5 * vivid), hsl.l * (1 - 0.2 * vivid), THREE.SRGBColorSpace);
+}
+
+/** The office's typefaces, for canvases (the page has them as --font, --display and --mono). Emoji come out as drawn, one-color icons. */
+export const FONT = '"Hanken Grotesk Variable", "Noto Emoji Variable", "Segoe UI", system-ui, sans-serif';
+export const DISPLAY = '"Bricolage Grotesque Variable", "Noto Emoji Variable", "Segoe UI", system-ui, sans-serif';
+export const MONO = '"DM Mono", "Noto Emoji Variable", ui-monospace, monospace';
+/** Load them before anything's drawn: a canvas doesn't redraw itself when a font arrives. */
+export function fontsReady(): Promise<unknown> {
+  const all = ["500 20px 'Hanken Grotesk Variable'", "700 20px 'Bricolage Grotesque Variable'", "500 20px 'DM Mono'", "700 20px 'Caveat'"].map((f) => document.fonts.load(f, "Aa"));
+  all.push(document.fonts.load("600 20px 'Noto Emoji Variable'", "\u{1F3E2}"));
+  return Promise.race([Promise.allSettled(all), new Promise((r) => setTimeout(r, 3000))]);
+}
+
 
 let gradient: THREE.DataTexture | null = null;
 
-/** Three tones with a short soft step between them: still a cartoon, without the jagged edge where light turns to shade. */
+/** How light turns to shade: smoothly, wrapping a little round the side, like matte paint in a bright room. */
 export function gradientMap(): THREE.DataTexture {
   if (gradient) return gradient;
   const N = 128;
   const data = new Uint8Array(N * 4);
-  const step = (x: number, at: number, w: number) => THREE.MathUtils.smoothstep(x, at - w, at + w);
   for (let i = 0; i < N; i++) {
     const x = (i + 0.5) / N;
-    const v = Math.round(98 + 82 * step(x, 0.36, 0.035) + 75 * step(x, 0.68, 0.045));
+    const v = Math.round(255 * Math.max(0, (x * 2 - 1 + 0.18) / 1.18));
     data.set([v, v, v, 255], i * 4);
   }
   gradient = new THREE.DataTexture(data, N, 1, THREE.RGBAFormat);
@@ -58,7 +81,7 @@ function groundAndHighlight(): void {
       outgoingLight *= 1.0 - 0.2 * toonSide * ( 1.0 - smoothstep( 0.0, 0.75, vToonY ) );
       float toonRim = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 2.5 );
       toonRim *= smoothstep( 0.08, 0.5, toonUp ) * ( 1.0 - smoothstep( 0.9, 0.99, toonUp ) );
-      outgoingLight += toonRim * 0.35 * ( outgoingLight + 0.12 );
+      outgoingLight += toonRim * 0.14 * ( outgoingLight + 0.1 );
       #include <opaque_fragment>`,
     );
 }
@@ -73,7 +96,7 @@ export function toon(
   const key = `${new THREE.Color(color).getHexString()}|${opts.emissive ?? ""}|${opts.opacity ?? 1}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const m = new THREE.MeshToonMaterial({ color, gradientMap: gradientMap() });
+  const m = new THREE.MeshToonMaterial({ color: tone(color), gradientMap: gradientMap() });
   if (opts.emissive !== undefined) m.emissive = new THREE.Color(opts.emissive);
   if ((opts.opacity ?? 1) < 1) {
     m.transparent = true;
@@ -87,7 +110,7 @@ export function toon(
 
 /** A fresh toon material, for things whose color changes. */
 export function toonUnique(color: THREE.ColorRepresentation): THREE.MeshToonMaterial {
-  return new THREE.MeshToonMaterial({ color, gradientMap: gradientMap() });
+  return new THREE.MeshToonMaterial({ color: tone(color), gradientMap: gradientMap() });
 }
 
 export function mesh(
@@ -223,11 +246,15 @@ export interface TextOpts {
 }
 const TEXT_SCALE = 0.0055;
 
+/** Emoji as drawn icons: without the mark that asks for the colored picture. */
+const plain = (s: string) => s.replace(/\uFE0F/g, "");
+
 function textCanvas(text: string, opts: TextOpts): HTMLCanvasElement {
+  text = plain(text);
   const size = opts.size ?? 48;
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d")!;
-  const font = `800 ${size}px ${FONT}`;
+  const font = `650 ${size}px ${DISPLAY}`;
   ctx.font = font;
   const w = Math.ceil(ctx.measureText(text).width) + size;
   const h = Math.ceil(size * 1.6);
@@ -237,10 +264,11 @@ function textCanvas(text: string, opts: TextOpts): HTMLCanvasElement {
   if (opts.bg) {
     ctx.fillStyle = opts.bg;
     ctx.beginPath();
-    ctx.roundRect(3, 3, w - 6, h - 6, h / 2 - 3);
+    // A plate: square-ish corners, a hairline round it.
+    ctx.roundRect(2, 2, w - 4, h - 4, size * 0.16);
     ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = opts.border ?? INK;
+    ctx.lineWidth = Math.max(2, size * 0.035);
+    ctx.strokeStyle = opts.border ?? "rgba(38,36,31,.28)";
     ctx.stroke();
   }
   ctx.fillStyle = opts.color ?? INK;
@@ -257,7 +285,7 @@ function canvasTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
   return tex;
 }
 
-/** A camera-facing pill label. */
+/** A camera-facing label. */
 export function textSprite(text: string, opts: TextOpts = {}): THREE.Sprite {
   const canvas = textCanvas(text, opts);
   const sprite = new THREE.Sprite(
@@ -276,91 +304,90 @@ export function textPlane(text: string, opts: TextOpts = {}): THREE.Mesh {
 }
 
 export interface CardOpts {
-  /** A small pill across the top edge, e.g. "⌨️ WORKING". */
+  /** Its status, across the top, e.g. "⌨️ WORKING". */
   chip?: { text: string; bg: string; color: string };
   title: string;
   body?: string;
-  bg: string;
   border?: string;
 }
 
 /**
- * A speech-bubble card: a status pill, a bold title and a smaller body, with a
- * tail pointing down. Its position is the tip of the tail.
+ * A worker's badge, standing over its head: a paper card with its status
+ * printed across a colored header, its name, and what it's doing. A small
+ * notch points down at whose it is; its position is the notch's tip.
  */
 export function cardSprite(o: CardOpts): THREE.Sprite {
   const R = 2;
-  const maxW = 380 * R;
-  const pad = 16 * R;
-  const lw = 5 * R;
-  const tail = 14 * R;
-  const chipFont = `800 ${19 * R}px ${FONT}`;
-  const chipH = 30 * R;
-  const titleFont = `800 ${30 * R}px ${FONT}`;
-  const titleLH = 36 * R;
-  const bodyFont = `700 ${23 * R}px ${FONT}`;
-  const bodyLH = 29 * R;
+  const maxW = 330 * R;
+  const pad = 15 * R;
+  const tail = 9 * R;
+  const edge = 8 * R; // room for the shadow
+  const chipFont = `500 ${17 * R}px ${MONO}`;
+  const head = o.chip ? 31 * R : 0;
+  const titleFont = `700 ${27 * R}px ${DISPLAY}`;
+  const titleLH = 32 * R;
+  const bodyFont = `500 ${20 * R}px ${FONT}`;
+  const bodyLH = 26 * R;
 
   const ctx = document.createElement("canvas").getContext("2d")!;
   ctx.font = titleFont;
-  const title = wrap(ctx, o.title, maxW, 2);
+  const title = wrap(ctx, plain(o.title), maxW, 2);
   const titleW = Math.max(...title.map((l) => ctx.measureText(l).width));
   ctx.font = bodyFont;
-  const body = o.body ? wrap(ctx, o.body, maxW, 2) : [];
+  const body = o.body ? wrap(ctx, plain(o.body), maxW, 2) : [];
   const bodyW = body.length ? Math.max(...body.map((l) => ctx.measureText(l).width)) : 0;
   ctx.font = chipFont;
-  const chipW = o.chip ? ctx.measureText(o.chip.text).width + 24 * R : 0;
+  const chipW = o.chip ? ctx.measureText(plain(o.chip.text)).width : 0;
 
-  const w = Math.ceil(Math.max(titleW, bodyW, chipW + 2 * pad) + 2 * pad);
-  const top = o.chip ? chipH / 2 : lw;
-  const titleY = top + (o.chip ? chipH / 2 + 6 * R : pad);
-  const bodyY = titleY + title.length * titleLH + 4 * R;
-  const bottom = bodyY + body.length * bodyLH + pad * 0.7;
-  const h = Math.ceil(bottom + tail + lw);
-
+  const w = Math.ceil(Math.max(titleW, bodyW, chipW) + 2 * pad + 2 * edge);
+  const titleY = edge + head + 9 * R;
+  const bodyY = titleY + title.length * titleLH + 2 * R;
+  const bottom = bodyY + body.length * bodyLH + 10 * R;
+  const h = Math.ceil(bottom + tail + edge);
   const canvas = ctx.canvas;
   canvas.width = w;
   canvas.height = h;
-  const x0 = lw / 2;
-  const x1 = w - lw / 2;
   const cx = w / 2;
-  const r = 18 * R;
-  ctx.beginPath();
-  ctx.moveTo(x0 + r, top);
-  ctx.arcTo(x1, top, x1, bottom, r);
-  ctx.arcTo(x1, bottom, x0, bottom, r);
-  ctx.lineTo(cx + tail, bottom);
-  ctx.lineTo(cx, bottom + tail);
-  ctx.lineTo(cx - tail, bottom);
-  ctx.arcTo(x0, bottom, x0, top, r);
-  ctx.arcTo(x0, top, x1, top, r);
-  ctx.closePath();
-  ctx.fillStyle = o.bg;
-  ctx.fill();
-  ctx.lineWidth = lw;
-  ctx.lineJoin = "round";
-  ctx.strokeStyle = o.border ?? INK;
-  ctx.stroke();
-
-  ctx.textAlign = "center";
+  const paper = new Path2D();
+  paper.roundRect(edge, edge, w - 2 * edge, bottom - edge, 5 * R);
+  const notch = new Path2D();
+  notch.moveTo(cx - tail, bottom - 1);
+  notch.lineTo(cx + tail, bottom - 1);
+  notch.lineTo(cx, bottom + tail);
+  ctx.save();
+  ctx.shadowColor = "rgba(38,30,20,.35)";
+  ctx.shadowBlur = edge * 0.8;
+  ctx.shadowOffsetY = 2 * R;
+  ctx.fillStyle = "#fbf8f1";
+  ctx.fill(paper);
+  ctx.fill(notch);
+  ctx.restore();
+  ctx.fillStyle = "#fbf8f1";
+  ctx.fill(notch);
   ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  const x = edge + pad;
   if (o.chip) {
-    ctx.beginPath();
-    ctx.roundRect(cx - chipW / 2, lw / 2, chipW, chipH, chipH / 2);
+    ctx.save();
+    ctx.clip(paper);
     ctx.fillStyle = o.chip.bg;
-    ctx.fill();
-    ctx.lineWidth = 4 * R;
-    ctx.stroke();
+    ctx.fillRect(0, 0, w, edge + head);
+    ctx.restore();
     ctx.font = chipFont;
     ctx.fillStyle = o.chip.color;
-    ctx.fillText(o.chip.text, cx, lw / 2 + chipH / 2 + R);
+    ctx.fillText(plain(o.chip.text), x, edge + head / 2 + R);
+  }
+  if (o.border) {
+    ctx.lineWidth = 3 * R;
+    ctx.strokeStyle = o.border;
+    ctx.stroke(paper);
   }
   ctx.font = titleFont;
   ctx.fillStyle = INK;
-  title.forEach((l, i) => ctx.fillText(l, cx, titleY + (i + 0.5) * titleLH));
+  title.forEach((l, i) => ctx.fillText(l, x, titleY + (i + 0.5) * titleLH));
   ctx.font = bodyFont;
-  ctx.fillStyle = "#5c5f77";
-  body.forEach((l, i) => ctx.fillText(l, cx, bodyY + (i + 0.5) * bodyLH));
+  ctx.fillStyle = "#6b655a";
+  body.forEach((l, i) => ctx.fillText(l, x, bodyY + (i + 0.5) * bodyLH));
 
   const sprite = new THREE.Sprite(
     new THREE.SpriteMaterial({ map: canvasTexture(canvas), depthWrite: false, transparent: true }),

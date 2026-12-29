@@ -1,13 +1,12 @@
 import * as THREE from "three";
 import type { Look } from "../../shared/protocol.js";
 import { SHIRT_COLORS, SKIN_TONES } from "../../shared/protocol.js";
-import { roundedBox, toon, toonUnique } from "./toon.js";
+import { roundedBox, tone, toon, toonUnique } from "./toon.js";
 
 /**
- * Your arm in first person: a sleeve with a cuff and a cartoon hand in the
- * lower right of the view, in your shirt and skin colors. It sways as you
- * walk, swings when you use something, and holds a coffee while the boost
- * lasts. It hangs off the camera and draws over the world, so it never
+ * Your arm in first person, in your shirt and skin colors. It's out of view
+ * until it has something to do: it comes up to use things, and to hold a
+ * coffee while the boost lasts (swaying as you walk). It hangs off the camera and draws over the world, so it never
  * clips into a wall you're standing against.
  */
 export class Hand {
@@ -21,6 +20,9 @@ export class Hand {
   private sway = 0;
   private lastYaw = 0;
   private turn = 0;
+  /** How far up it is: 0 out of view, 1 in use. */
+  private up = 0;
+  private lift = 0;
 
   constructor(look: Look) {
     this.sleeve = toonUnique(SHIRT_COLORS[look.shirt]);
@@ -60,10 +62,7 @@ export class Hand {
     this.group.add(this.arm);
     this.group.position.set(0.26, -0.24, -0.46);
     // Draw last and over everything so it never sinks into walls — but write its
-    // depth, so the outlines and glass drawn after it stay behind it. Each part
-    // gets its own ink shell: its back faces, a touch bigger, drawn before any part.
-    const ink = new THREE.MeshBasicMaterial({ color: "#2b2d42", side: THREE.BackSide, depthFunc: THREE.AlwaysDepth });
-    ink.userData.outlineParameters = { visible: false };
+    // depth, so the glass drawn after it stays behind it.
     const meshes: THREE.Mesh[] = [];
     this.group.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
@@ -72,29 +71,21 @@ export class Hand {
       const mat = m.material as THREE.Material;
       const own = mat === this.sleeve || mat === this.skin ? mat : mat.clone();
       own.depthFunc = THREE.AlwaysDepth;
-      own.userData.outlineParameters = { visible: false };
       m.material = own;
       m.renderOrder = 1000 + i;
       m.frustumCulled = false;
-      const shell = new THREE.Mesh(m.geometry, ink);
-      // The same few millimetres of ink all round, whatever the part's size.
-      m.geometry.computeBoundingBox();
-      const size = m.geometry.boundingBox!.getSize(new THREE.Vector3());
-      shell.scale.set(1 + 0.007 / size.x, 1 + 0.007 / size.y, 1 + 0.007 / size.z);
-      shell.renderOrder = 999;
-      shell.frustumCulled = false;
-      m.add(shell);
     });
   }
 
   setLook(look: Look): void {
-    this.sleeve.color.set(SHIRT_COLORS[look.shirt]);
-    this.skin.color.set(SKIN_TONES[look.skin]);
+    this.sleeve.color.copy(tone(SHIRT_COLORS[look.shirt]));
+    this.skin.color.copy(tone(SKIN_TONES[look.skin]));
   }
 
   /** Use something: a quick punch-forward swing. */
   swing(): void {
     this.swingT = 0;
+    this.lift = 0.45;
   }
 
   update(dt: number, speed: number, yaw: number, holding: boolean, bob: boolean): void {
@@ -109,10 +100,13 @@ export class Hand {
     this.turn = THREE.MathUtils.lerp(this.turn, THREE.MathUtils.clamp(dy / Math.max(dt, 1e-3), -6, 6) * 0.012, Math.min(1, dt * 10));
 
     this.swingT = Math.min(1, this.swingT + dt * 4.2);
+    this.lift = Math.max(0, this.lift - dt);
+    this.up += ((holding || this.lift > 0 ? 1 : 0) - this.up) * Math.min(1, dt * 11);
+    this.arm.visible = this.up > 0.02;
     const s = Math.sin(this.swingT * Math.PI);
     this.group.position.set(
       0.26 + Math.cos(this.walkT) * 0.016 * this.sway + this.turn - s * 0.05,
-      -0.24 - Math.abs(Math.sin(this.walkT)) * 0.02 * this.sway + s * 0.04,
+      -0.24 - Math.abs(Math.sin(this.walkT)) * 0.02 * this.sway + s * 0.04 - (1 - this.up) * 0.3,
       -0.46 - s * 0.12,
     );
     this.arm.rotation.set(0.35 - s * 0.9, 0.28 + s * 0.35, 0.05 + this.turn * 2);

@@ -61,24 +61,24 @@ export interface PhoneActions {
 }
 
 const APPS: { id: Exclude<PhoneApp, "home">; icon: string; label: string; color: string }[] = [
-  { id: "alerts", icon: "🔔", label: "Alerts", color: "#ef476f" },
-  { id: "chat", icon: "💬", label: "Chat", color: "#4cc9f0" },
-  { id: "monitor", icon: "📺", label: "Monitor", color: "#3a86ff" },
-  { id: "tasks", icon: "🎯", label: "Goals", color: "#ffd166" },
-  { id: "reviews", icon: "🎤", label: "Reviews", color: "#c77dff" },
-  { id: "workers", icon: "🧑‍💻", label: "Workers", color: "#06d6a0" },
-  { id: "history", icon: "📜", label: "History", color: "#f4a261" },
-  { id: "music", icon: "🎵", label: "Music", color: "#ff70a6" },
-  { id: "travel", icon: "🧭", label: "Travel", color: "#90be6d" },
+  { id: "alerts", icon: "🔔", label: "Alerts", color: "#b23a2e" },
+  { id: "chat", icon: "💬", label: "Chat", color: "#5b8fa8" },
+  { id: "monitor", icon: "📺", label: "Monitor", color: "#3e6a8a" },
+  { id: "tasks", icon: "🎯", label: "Goals", color: "#e3b34c" },
+  { id: "reviews", icon: "🎤", label: "Reviews", color: "#7d6a9c" },
+  { id: "workers", icon: "🧑‍💻", label: "Workers", color: "#4f8a66" },
+  { id: "history", icon: "📜", label: "History", color: "#a87b50" },
+  { id: "music", icon: "🎵", label: "Music", color: "#9c5a6b" },
+  { id: "travel", icon: "🧭", label: "Travel", color: "#6f8a4e" },
 ];
 
 const STATUS: Record<string, [string, string]> = {
-  booting: ["starting", "#adb5bd"],
-  idle: ["free", "#adb5bd"],
-  working: ["working", "#ffd166"],
-  waiting: ["needs you", "#ef476f"],
-  presenting: ["ready to present", "#c77dff"],
-  done: ["done", "#06d6a0"],
+  booting: ["starting", "#b3aea3"],
+  idle: ["free", "#b3aea3"],
+  working: ["working", "#e3b34c"],
+  waiting: ["needs you", "#b23a2e"],
+  presenting: ["ready to present", "#7d6a9c"],
+  done: ["done", "#4f8a66"],
   asleep: ["asleep", "#6c757d"],
 };
 
@@ -253,7 +253,7 @@ export class Phone {
           ${next ? `<button class="ph-next u${next.urgency}" data-app="alerts">${next.icon} ${esc(next.title)}${this.items.length > 1 ? ` <i>+${this.items.length - 1}</i>` : ""}</button>` : `<div class="ph-next calm">✨ Nothing needs you right now</div>`}
           <div class="ph-grid">
             ${APPS.map((x) => `<button class="ph-app" data-app="${x.id}"><span class="ph-icon" style="background:${x.color}">${x.icon}${b[x.id] ? `<i>${b[x.id]}</i>` : ""}</span>${x.label}</button>`).join("")}
-            <button class="ph-app" data-do="laptop"><span class="ph-icon" style="background:#3a3d5c">💻</span>Laptop</button>
+            <button class="ph-app" data-do="laptop"><span class="ph-icon" style="background:#3b3a37">💻</span>Laptop</button>
           </div>`;
       }
       case "alerts":
@@ -272,10 +272,10 @@ export class Phone {
         return (
           this.head("💬 Team chat", `<button class="ph-link" data-do="chat">Open ›</button>`) +
           `<div class="ph-send"><input type="text" maxlength="2000" placeholder="Message everyone, or give a task…" />${micButton("ph-mic")}<button class="ph-go">Send</button><button class="ph-task" title="Give it as a task to whoever's free">🎯 Task</button></div>
-          <button class="ph-row" data-chat="${TEAM_THREAD}"><span class="ph-av" style="background:#4cc9f0">#</span><span><b>team</b><small>Everyone at once</small></span></button>
+          <button class="ph-row" data-chat="${TEAM_THREAD}"><span class="ph-av" style="background:#5b8fa8">#</span><span><b>team</b><small>Everyone at once</small></span></button>
           ${desks
             .map((d) => {
-              const [st, c] = STATUS[d.worker!.status] ?? [d.worker!.status, "#adb5bd"];
+              const [st, c] = STATUS[d.worker!.status] ?? [d.worker!.status, "#b3aea3"];
               return `<button class="ph-row" data-chat="${d.id}"><span class="ph-av" style="background:${AGENT_COLOR[d.worker!.agent]}">${esc(this.name(d.id).slice(0, 1))}</span><span><b>${esc(this.name(d.id))}</b><small><i class="dot" style="background:${c}"></i>${esc(st)} · ${esc(d.worker!.activity.slice(0, 40))}</small></span></button>`;
             })
             .join("")}`
@@ -331,7 +331,7 @@ export class Phone {
             ? desks
                 .map((d) => {
                   const w = d.worker!;
-                  const [st, c] = STATUS[w.status] ?? [w.status, "#adb5bd"];
+                  const [st, c] = STATUS[w.status] ?? [w.status, "#b3aea3"];
                   const task = progress.goals.flatMap((g) => g.tasks).find((t) => t.deskId === d.id && t.status !== "done");
                   return `<div class="ph-card"><b><i class="dot" style="background:${c}"></i>${esc(this.name(d.id))} <small>${esc(AGENT_LABELS[w.agent])} · ${esc(d.label)}</small></b>
                     <span>${esc(w.status === "working" && w.doing ? doingLabel(w.doing) : st)}${task ? ` — “${esc(task.title)}”` : ""}</span><span class="ph-sub">${esc(w.activity.slice(0, 80))}${w.mcp?.length ? ` · 🧰 ${esc(w.mcp.join(", "))}` : ""}${w.skills?.length ? ` · 🎓 ${w.skills.length} skills` : ""}</span>
@@ -348,12 +348,12 @@ export class Phone {
         return (
           this.head("🎵 Music") +
           `<button class="ph-wide ${m.on ? "primary" : ""}" data-music="toggle">${m.on ? "⏸ Pause" : "▶ Play"}</button>
-          ${TRACKS.map((t) => `<button class="ph-row ${m.on && m.track === t.id ? "on" : ""}" data-track="${t.id}"><span class="ph-av" style="background:#ff70a6">${t.icon}</span><span><b>${esc(t.name)}</b><small>${esc(t.vibe)}</small></span></button>`).join("")}
+          ${TRACKS.map((t) => `<button class="ph-row ${m.on && m.track === t.id ? "on" : ""}" data-track="${t.id}"><span class="ph-av" style="background:#9c5a6b">${t.icon}</span><span><b>${esc(t.name)}</b><small>${esc(t.vibe)}</small></span></button>`).join("")}
           <label class="ph-vol">🔈 <input type="range" min="0" max="1" step="0.05" value="${m.volume}" /> 🔊</label>`
         );
       }
       case "travel":
-        return this.head("🧭 Travel") + PLACES.map((p, i) => `<button class="ph-row" data-place="${i}"><span class="ph-av" style="background:#90be6d">${p.icon}</span><span><b>${esc(p.label)}</b></span></button>`).join("");
+        return this.head("🧭 Travel") + PLACES.map((p, i) => `<button class="ph-row" data-place="${i}"><span class="ph-av" style="background:#6f8a4e">${p.icon}</span><span><b>${esc(p.label)}</b></span></button>`).join("");
     }
   }
 

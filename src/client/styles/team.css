@@ -2,39 +2,39 @@
 .modal.team-modal { width: min(760px, 100%); }
 .modal.team-editor-modal { width: min(940px, 100%); }
 .team section { margin-bottom: 14px; }
-.team h4, .tm-form label { margin: 0 0 8px; font-size: 13px; font-weight: 900; text-transform: uppercase; letter-spacing: .04em; display: block; }
+.team h4, .tm-form label { margin: 0 0 8px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; display: block; }
 .tm-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
 .tm-head h4 { margin: 0; }
-.tm-count, .tm-sub { text-transform: none; letter-spacing: 0; font-weight: 700; color: var(--muted); font-size: 12px; }
+.tm-count, .tm-sub { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--muted); font-size: 12px; }
 .tm-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 46vh; overflow: auto; }
-.tm-card { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 3px solid var(--ink); border-radius: 16px; background: #fff; box-shadow: 0 3px 0 var(--ink); }
-.tm-face { width: 64px; height: 64px; border-radius: 14px; background: linear-gradient(#e7f3ff, #fff8d6); border: 2px solid var(--ink); flex: none; object-fit: cover; }
+.tm-card { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--edge); border-radius: 6px; background: #fff; box-shadow: var(--shadow-sm); }
+.tm-face { width: 64px; height: 64px; border-radius: 5px; background: linear-gradient(#f6f4f0, #f6f2df); border: 1px solid var(--edge); flex: none; object-fit: cover; }
 .tm-dot { display: inline-block; }
 .tm-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.tm-name { font-size: 17px; font-weight: 900; }
-.tm-meta { font-size: 12px; font-weight: 800; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.tm-meta .dot, .tm-agents .dot, .tm-agent .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink); display: inline-block; }
+.tm-name { font-size: 17px; font-weight: 700; }
+.tm-meta { font-size: 12px; font-weight: 600; color: var(--muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tm-meta .dot, .tm-agents .dot, .tm-agent .dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--edge); display: inline-block; }
 .tm-persona { font-size: 12px; font-style: italic; color: var(--ink); opacity: .8; }
-.tm-stats { font-size: 11px; font-weight: 700; color: var(--muted); }
+.tm-stats { font-size: 11px; font-weight: 500; color: var(--muted); }
 .tm-actions { display: flex; gap: 6px; align-items: center; }
-.tm-empty { display: flex; gap: 14px; align-items: center; padding: 12px; border: 3px dashed var(--ink); border-radius: 16px; font-size: 14px; line-height: 1.4; }
+.tm-empty { display: flex; gap: 14px; align-items: center; padding: 12px; border: 1px dashed var(--edge); border-radius: 6px; font-size: 14px; line-height: 1.4; }
 .tm-quick { padding-top: 12px; border-top: 3px dashed var(--hairline); }
-.tm-repo { padding: 8px 12px; border: 2px solid var(--ink); border-radius: 12px; background: var(--paper-2, #fff8ec); }
+.tm-repo { padding: 8px 12px; border: 1px solid var(--edge); border-radius: 5px; background: var(--paper-2, #fbf7f0); }
 .tm-repo-l { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
-.tm-repo-in { font: inherit; font-weight: 800; border: 2px solid var(--ink); border-radius: 8px; padding: 2px 6px; background: #fff; max-width: 320px; }
+.tm-repo-in { font: inherit; font-weight: 600; border: 1px solid var(--edge); border-radius: 5px; padding: 2px 6px; background: #fff; max-width: 320px; }
 .tm-editor select.tm-repo-in { width: 100%; max-width: none; }
 .tm-agents { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 8px; }
-.tm-agents li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; }
+.tm-agents li { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 5px; background: #fff; }
 .tm-agents b { flex: 1; font-size: 14px; }
-.tm-agents li.missing { background: #fff8e6; border-style: dashed; }
-.tm-agents li.missing b::after { content: " · not installed"; font-weight: 700; font-size: 12px; color: var(--muted); }
-.tm-model, .tm-form select { font: 700 13px var(--font); border: 3px solid var(--ink); border-radius: 10px; padding: 5px 8px; background: #fff; color: var(--ink); }
+.tm-agents li.missing { background: #faf6eb; border-style: dashed; }
+.tm-agents li.missing b::after { content: " · not installed"; font-weight: 500; font-size: 12px; color: var(--muted); }
+.tm-model, .tm-form select { font: 500 13px var(--font); border: 1px solid var(--edge); border-radius: 5px; padding: 5px 8px; background: #fff; color: var(--ink); }
 .team .seg button.on, .tm-form .seg button.on { background: var(--ink); color: var(--paper); }
 
 .tm-editor { display: grid; grid-template-columns: 260px 1fr; gap: 18px; }
-.tm-preview { position: relative; border: 3px solid var(--ink); border-radius: 16px; overflow: hidden; background: linear-gradient(#e7f3ff, #fff8d6 70%, #ffe9a8); min-height: 340px; }
+.tm-preview { position: relative; border: 1px solid var(--edge); border-radius: 6px; overflow: hidden; background: linear-gradient(#f6f4f0, #f6f2df 70%, #f3dd9e); min-height: 340px; }
 .tm-preview canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
-.tm-preview span { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font-size: 11px; font-weight: 800; color: var(--muted); }
+.tm-preview span { position: absolute; bottom: 8px; left: 0; right: 0; text-align: center; font-size: 11px; font-weight: 600; color: var(--muted); }
 .tm-form { display: flex; flex-direction: column; gap: 6px; max-height: 64vh; overflow: auto; padding-right: 4px; }
 .tm-form label { margin-top: 8px; margin-bottom: 4px; }
 .tm-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -42,8 +42,8 @@
 .tm-looks .seg { margin-top: 3px; }
 .tm-surprise { align-self: flex-start; margin-top: 6px; }
 .tm-mcp { display: flex; flex-direction: column; gap: 4px; }
-.tm-check { display: flex !important; gap: 8px; align-items: center; text-transform: none !important; letter-spacing: 0 !important; font-weight: 700 !important; font-size: 13px !important; margin: 0 !important; }
-.tm-error { color: var(--bad); font-weight: 800; }
+.tm-check { display: flex !important; gap: 8px; align-items: center; text-transform: none !important; letter-spacing: 0 !important; font-weight: 500 !important; font-size: 13px !important; margin: 0 !important; }
+.tm-error { color: var(--bad); font-weight: 600; }
 @media (max-width: 760px) { .tm-editor { grid-template-columns: 1fr; } .tm-preview { min-height: 220px; } .tm-row { grid-template-columns: 1fr; } }
 .tm-form > * { flex-shrink: 0; }
 .tm-persona-in { min-height: 76px; }
@@ -51,8 +51,8 @@
 /* Ready-made agents */
 .tm-roles { margin-top: 14px; }
 .tm-role-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
-.tm-role { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 2px solid var(--ink); border-radius: 14px; background: #fff; }
-.tm-role-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; border: 2px solid var(--ink); font-size: 18px; }
+.tm-role { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 5px; background: #fff; }
+.tm-role-icon { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 5px; border: 1px solid var(--edge); font-size: 18px; }
 .tm-role-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.tm-role-main b { font-size: 14px; font-weight: 900; }
-.tm-role-main small { font-size: 11px; font-weight: 700; color: var(--muted); line-height: 1.3; }
+.tm-role-main b { font-size: 14px; font-weight: 700; }
+.tm-role-main small { font-size: 11px; font-weight: 500; color: var(--muted); line-height: 1.3; }

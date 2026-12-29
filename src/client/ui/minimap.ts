@@ -92,7 +92,7 @@ export class Minimap {
     g.fillStyle = "#5c6070";
     g.fillRect(...rect({ minX: WORLD_BOUNDS.minX, maxX: WORLD_BOUNDS.maxX, minZ: STREET.minZ, maxZ: STREET.maxZ }));
     // The pond and the track out back.
-    g.fillStyle = "#4cc9f0";
+    g.fillStyle = "#5b8fa8";
     g.beginPath();
     g.ellipse(X(POND.x), Z(POND.z), POND.rx * k, POND.rz * k, 0, 0, Math.PI * 2);
     g.fill();
@@ -102,7 +102,7 @@ export class Minimap {
     g.ellipse(X(TRACK.x), Z(TRACK.z), TRACK.rx * k, TRACK.rz * k, 0, 0, Math.PI * 2);
     g.stroke();
     // Floor 2 (off to the east, up the elevator).
-    g.fillStyle = "#3d405b";
+    g.fillStyle = "#3b3a37";
     g.fillRect(...rect({ minX: UPSTAIRS.minX - 0.3, maxX: UPSTAIRS.maxX + 0.3, minZ: UPSTAIRS.minZ - 0.3, maxZ: UPSTAIRS.maxZ + 0.3 }));
     // Floor 3, the team floor, and the ones above it (further east).
     for (let f = 0; f < TEAM_FLOORS; f++) {
@@ -110,7 +110,7 @@ export class Minimap {
       g.fillRect(...rect({ minX: r.minX - 0.3, maxX: r.maxX + 0.3, minZ: r.minZ - 0.3, maxZ: r.maxZ + 0.3 }));
     }
     // The building and its rooms (your office drawn last, on top).
-    g.fillStyle = "#3d405b";
+    g.fillStyle = "#3b3a37";
     g.fillRect(...rect({ minX: BUILDING.minX - 0.3, maxX: BUILDING.maxX + 0.3, minZ: BUILDING.minZ - 0.3, maxZ: BUILDING.maxZ + 0.3 }));
     for (const r of [...ROOMS].reverse()) {
       g.fillStyle = r.color;
@@ -131,13 +131,13 @@ export class Minimap {
       g.fillStyle = STATUS_BULB[w.status as WorkerStatus] ?? "#999";
       g.fill();
       g.lineWidth = 1.2;
-      g.strokeStyle = "#2b2d42";
+      g.strokeStyle = "#26241f";
       g.stroke();
     }
     for (const p of peers) {
       g.beginPath();
       g.arc(X(p.x), Z(p.z), 3.4, 0, Math.PI * 2);
-      g.fillStyle = "#5bc0eb";
+      g.fillStyle = "#5b8fa8";
       g.fill();
       g.strokeStyle = "#fff";
       g.lineWidth = 1.5;
@@ -154,10 +154,10 @@ export class Minimap {
     g.lineTo(0, -2.5);
     g.lineTo(-5.5, -5);
     g.closePath();
-    g.fillStyle = "#ff8a5b";
+    g.fillStyle = "#b8502f";
     g.fill();
     g.lineWidth = 2;
-    g.strokeStyle = "#2b2d42";
+    g.strokeStyle = "#26241f";
     g.stroke();
     g.restore();
   }

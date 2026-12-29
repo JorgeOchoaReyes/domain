@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { DESK_SIZE, TEAM_AISLE_Z, TEAM_ELEVATOR, TEAM_FLOOR_STEP, UP_HEIGHT, WALL_T, teamFloorRect, teamPods, type Box3D } from "../../shared/layout.js";
 import type { Collider } from "./office.js";
 import { PALETTE, pendantAt, plant, sofa } from "./furniture.js";
+import { rug, studio } from "./studio.js";
 import { box, mesh, noOutline, textPlane, toon } from "./toon.js";
 import { skyline } from "./upstairs.js";
 
@@ -99,10 +100,7 @@ export function buildTeamFloor(k = 0): TeamFloor {
 
   // --- the pods: a rug, lamps and a name each -----------------------------------------------
   pods.forEach((pod, i) => {
-    const rug = new THREE.Mesh(new THREE.PlaneGeometry(DESK_SIZE.width * 2 + 2.4, DESK_SIZE.depth * 2 + 4.4), toon(POD_COLORS[(i + k) % POD_COLORS.length]));
-    rug.rotation.x = -Math.PI / 2;
-    rug.position.set(pod.x, 0.01, pod.z);
-    add(rug);
+    add(rug(pod.x, pod.z, DESK_SIZE.width + 1.2, DESK_SIZE.depth + 2.2, ["#b9ab98", "#8f9a8e", "#a7776a", "#8a93a0"][(i + k) % 4], { square: true }));
     for (const dx of [-1.1, 1.1]) add(pendantAt(pod.x + dx, pod.z, H, 1.9));
     const sign = textPlane(`Pod ${pod.name}`, { bg: POD_COLORS[(i + k) % POD_COLORS.length], size: 64 });
     sign.position.set(pod.x, 3.0, pod.z);
@@ -114,13 +112,12 @@ export function buildTeamFloor(k = 0): TeamFloor {
   });
 
   // --- a break corner by the windows: a sofa, a low table, plants --------------------------
-  const s = sofa(["#3a86ff", "#ef476f", "#2a9d8f"][k % 3]);
+  const s = sofa(3.2);
   s.position.set(ex, 0, F.maxZ - 1.6);
   s.rotation.y = Math.PI;
   add(s);
   solid(ex, F.maxZ - 1.6, 1.3, 0.5);
-  add(mesh(box(1.4, 0.06, 0.7), toon(PALETTE.woodDark), ex, 0.42, F.maxZ - 3.2));
-  add(mesh(box(1.2, 0.4, 0.5), toon(PALETTE.wood), ex, 0.2, F.maxZ - 3.2, false));
+  add(studio("modern_coffee_table_01", { x: ex, z: F.maxZ - 3.2, rotY: Math.PI / 2, scale: [1.15, 1.08, 1.17] }));
   solid(ex, F.maxZ - 3.2, 0.7, 0.35);
   for (const [x, z, k] of [
     [F.minX + 1, F.minZ + 1, 0],

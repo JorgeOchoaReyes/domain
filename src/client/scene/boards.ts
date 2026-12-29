@@ -1,3 +1,4 @@
+import { FONT } from "./toon.js";
 import { deckOf, parseSlide } from "../../shared/slides.js";
 import type { Desk, Presentation } from "../../shared/protocol.js";
 import type { Idea } from "../../shared/ideas.js";
@@ -13,9 +14,9 @@ import { TONES, goalProgress, goalStage, type LoopStage, type ProgressState, typ
  * presentation screen in your office.
  */
 
-const INK = "#2b2d42";
+const INK = "#26241f";
 const MUTED = "#7a6f65";
-const F = 'Nunito, ui-rounded, "Segoe UI", system-ui, sans-serif';
+const F = FONT;
 
 const STATUS_TEXT: Record<string, string> = {
   booting: "starting",
@@ -26,22 +27,19 @@ const STATUS_TEXT: Record<string, string> = {
   done: "done",
 };
 
-function paper(g: CanvasRenderingContext2D, w: number, h: number, color = "#fffaf3"): void {
+function paper(g: CanvasRenderingContext2D, w: number, h: number, color = "#fbf8f1"): void {
   g.fillStyle = color;
   g.fillRect(0, 0, w, h);
 }
 
 function pill(g: CanvasRenderingContext2D, x: number, y: number, text: string, bg: string, color = INK, size = 26): number {
-  g.font = `900 ${size}px ${F}`;
+  g.font = `700 ${size}px ${F}`;
   const w = g.measureText(text).width + size;
   const h = size * 1.45;
   g.beginPath();
-  g.roundRect(x, y - h / 2, w, h, h / 2);
+  g.roundRect(x, y - h / 2, w, h, 6);
   g.fillStyle = bg;
   g.fill();
-  g.lineWidth = 4;
-  g.strokeStyle = INK;
-  g.stroke();
   g.fillStyle = color;
   g.textAlign = "left";
   g.textBaseline = "middle";
@@ -54,16 +52,13 @@ function dot(g: CanvasRenderingContext2D, x: number, y: number, r: number, color
   g.arc(x, y, r, 0, Math.PI * 2);
   g.fillStyle = color;
   g.fill();
-  g.lineWidth = 4;
-  g.strokeStyle = INK;
-  g.stroke();
 }
 
 function empty(g: CanvasRenderingContext2D, w: number, h: number, title: string, sub: string): void {
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillStyle = INK;
-  g.font = `900 52px ${F}`;
+  g.font = `700 52px ${F}`;
   g.fillText(title, w / 2, h / 2 - 26);
   g.fillStyle = MUTED;
   g.font = `700 32px ${F}`;
@@ -85,7 +80,7 @@ export function paintWorkersBoard(c: HTMLCanvasElement, desks: Desk[]): void {
     const y = 30 + rowH * (i + 0.5);
     dot(g, 44, y, 14, AGENT_COLOR[w.agent]);
     g.fillStyle = INK;
-    g.font = `900 30px ${F}`;
+    g.font = `700 30px ${F}`;
     g.textAlign = "left";
     g.textBaseline = "middle";
     const name = `${AGENT_LABELS[w.agent]} · ${w.hiredBy}`;
@@ -95,7 +90,7 @@ export function paintWorkersBoard(c: HTMLCanvasElement, desks: Desk[]): void {
     const [act] = wrap(g, `${d.label} — ${w.activity}`, 640, 1);
     g.fillText(act ?? "", 74, y + 17);
     const label = STATUS_TEXT[w.status] ?? w.status;
-    g.font = `900 24px ${F}`;
+    g.font = `700 24px ${F}`;
     const pw = g.measureText(label).width + 24;
     pill(g, c.width - 30 - pw, y, label, STATUS_BULB[w.status], w.status === "waiting" || w.status === "presenting" ? "#fff" : INK, 24);
   });
@@ -119,13 +114,13 @@ export function paintLineBoard(c: HTMLCanvasElement, line: Presentation[]): void
   line.slice(0, 6).forEach((p, i) => {
     const y = 30 + rowH * (i + 0.5);
     g.fillStyle = INK;
-    g.font = `900 40px ${F}`;
+    g.font = `700 40px ${F}`;
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillText(String(i + 1), 46, y);
     dot(g, 100, y, 14, AGENT_COLOR[p.agent]);
     g.textAlign = "left";
-    g.font = `900 30px ${F}`;
+    g.font = `700 30px ${F}`;
     const [title] = wrap(g, p.report ? p.report.title : `${AGENT_LABELS[p.agent]} · preparing a report…`, 620, 1);
     g.fillText(title ?? "", 130, y - 9);
     g.fillStyle = MUTED;
@@ -134,15 +129,15 @@ export function paintLineBoard(c: HTMLCanvasElement, line: Presentation[]): void
     const [text, bg, color] = !p.report
       ? ["📝 preparing", "#e9ecef", INK]
       : p.report.status === "blocked"
-        ? ["❓ blocked", "#ffd166", INK]
+        ? ["❓ blocked", "#e3b34c", INK]
         : p.report.status === "plan"
           ? ["🧠 plan", "#e0c3fc", INK]
           : p.report.check?.status === "running"
             ? ["🧪 checking", "#cde7ff", INK]
             : p.report.check?.status === "fail"
-              ? ["❌ checks failed", "#ef476f", "#fff"]
-              : ["✅ ready", "#06d6a0", "#fff"];
-    g.font = `900 24px ${F}`;
+              ? ["❌ checks failed", "#b23a2e", "#fff"]
+              : ["✅ ready", "#4f8a66", "#fff"];
+    g.font = `700 24px ${F}`;
     const pw = g.measureText(text).width + 24;
     pill(g, c.width - 30 - pw, y, text, bg, color, 24);
   });
@@ -161,12 +156,12 @@ export function paintGoalsBoard(c: HTMLCanvasElement, p: ProgressState | null): 
   g.textAlign = "left";
   g.textBaseline = "middle";
   g.fillStyle = INK;
-  g.font = `900 44px ${F}`;
+  g.font = `700 44px ${F}`;
   const [title] = wrap(g, `${goal.doneAt ? "🏆 " : ""}${goal.title}`, c.width - 220, 1);
   g.fillText(title ?? "", 36, 56);
   g.textAlign = "right";
-  g.fillStyle = goal.doneAt ? "#06d6a0" : "#ff8a5b";
-  g.font = `900 54px ${F}`;
+  g.fillStyle = goal.doneAt ? "#4f8a66" : "#b8502f";
+  g.font = `700 54px ${F}`;
   g.fillText(`${Math.round(pr.pct * 100)}%`, c.width - 36, 58);
   // Progress bar.
   const bx = 36;
@@ -181,7 +176,7 @@ export function paintGoalsBoard(c: HTMLCanvasElement, p: ProgressState | null): 
   if (pr.pct > 0) {
     g.beginPath();
     g.roundRect(bx + 4, 104, Math.max(26, (bw - 8) * pr.pct), 26, 13);
-    g.fillStyle = "#06d6a0";
+    g.fillStyle = "#4f8a66";
     g.fill();
   }
   const rows = goal.tasks.slice(0, 6);
@@ -217,34 +212,34 @@ export function paintTv(c: HTMLCanvasElement, line: Presentation[], presenting: 
     // A focus session: a big countdown.
     const left = Math.max(0, session.endsAt - Date.now());
     const grad = g.createLinearGradient(0, 0, c.width, c.height);
-    grad.addColorStop(0, "#1b1d2e");
-    grad.addColorStop(1, "#3a3d7c");
+    grad.addColorStop(0, "#1f1e1b");
+    grad.addColorStop(1, "#3b3a35");
     g.fillStyle = grad;
     g.fillRect(0, 0, c.width, c.height);
     const pct = 1 - left / (session.minutes * 60000);
-    g.fillStyle = "#ff8a5b";
+    g.fillStyle = "#b8502f";
     g.fillRect(0, c.height - 22, c.width * pct, 22);
     g.fillStyle = "#fff";
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.font = `800 40px ${F}`;
     g.fillText("🔥 Focus session", c.width / 2, c.height * 0.22);
-    g.font = `900 150px ${F}`;
+    g.font = `700 150px ${F}`;
     g.fillText(clock(left), c.width / 2, c.height * 0.52);
     g.font = `800 34px ${F}`;
-    g.fillStyle = "#a5b4fc";
+    g.fillStyle = "#d9c9a2";
     g.fillText(goalTitle ? `🎯 ${goalTitle}` : `✅ ${session.tasksDone} done · ⭐ ${session.xp} XP`, c.width / 2, c.height * 0.8);
     return;
   }
   const grad = g.createLinearGradient(0, 0, c.width, c.height);
-  grad.addColorStop(0, "#4361ee");
-  grad.addColorStop(1, "#4cc9f0");
+  grad.addColorStop(0, "#2e4238");
+  grad.addColorStop(1, "#4a6455");
   g.fillStyle = grad;
   g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = "#fff";
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.font = `900 72px ${F}`;
+  g.font = `700 72px ${F}`;
   if (presenting?.report) {
     g.fillText("🎤 Now presenting", c.width / 2, c.height * 0.3);
     g.font = `800 44px ${F}`;
@@ -269,21 +264,21 @@ export function paintSlide(c: HTMLCanvasElement, p: Presentation | null, index: 
   const W = c.width;
   const H = c.height;
   if (!p?.report) {
-    g.fillStyle = "#1b1d2e";
+    g.fillStyle = "#1f1e1b";
     g.fillRect(0, 0, W, H);
     g.fillStyle = "#fff";
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.font = `900 64px ${F}`;
+    g.font = `700 64px ${F}`;
     g.fillText("⭐ Review room", W / 2, H * 0.4);
     g.font = `700 32px ${F}`;
-    g.fillStyle = "#a5b4fc";
+    g.fillStyle = "#d9c9a2";
     g.fillText(lineCount ? `${lineCount} waiting outside — press O to start` : "Round up workers (R) to review their work", W / 2, H * 0.6);
     return;
   }
   const r = p.report;
   const accent = AGENT_COLOR[p.agent];
-  g.fillStyle = "#fffaf3";
+  g.fillStyle = "#fbf8f1";
   g.fillRect(0, 0, W, H);
   g.fillStyle = accent;
   g.fillRect(0, 0, W, 16);
@@ -300,14 +295,14 @@ export function paintSlide(c: HTMLCanvasElement, p: Presentation | null, index: 
   g.textAlign = "left";
   g.fillStyle = INK;
   if (index <= 0) {
-    g.font = `900 58px ${F}`;
+    g.font = `700 58px ${F}`;
     const title = wrap(g, r.title, W - 120, 2);
     title.forEach((l, i) => g.fillText(l, 60, H * 0.3 + i * 66));
     g.font = `700 30px ${F}`;
     g.fillStyle = "#5c5f77";
     const sum = wrap(g, r.summary, W - 120, 4);
     sum.forEach((l, i) => g.fillText(l, 60, H * 0.3 + title.length * 66 + 30 + i * 40));
-    if (r.status === "blocked" && r.question) pill(g, 60, H - 100, `❓ ${r.question.slice(0, 60)}`, "#ffd166", INK, 26);
+    if (r.status === "blocked" && r.question) pill(g, 60, H - 100, `❓ ${r.question.slice(0, 60)}`, "#e3b34c", INK, 26);
     return;
   }
   const s = parseSlide(slides[Math.min(index - 1, slides.length - 1)] ?? "");
@@ -317,7 +312,7 @@ export function paintSlide(c: HTMLCanvasElement, p: Presentation | null, index: 
   g.fillStyle = INK;
   // A one-liner: one big point in the middle.
   if (!s.heading && s.bullets.length === 1 && !s.code) {
-    g.font = `900 54px ${F}`;
+    g.font = `700 54px ${F}`;
     const lines = wrap(g, s.bullets[0], W - 160, 4);
     const top = H / 2 - (lines.length * 66) / 2;
     dot(g, 80, top + 30, 14, accent);
@@ -327,7 +322,7 @@ export function paintSlide(c: HTMLCanvasElement, p: Presentation | null, index: 
   // A real slide: its heading, its points, its code.
   let y = 130;
   if (s.heading) {
-    g.font = `900 50px ${F}`;
+    g.font = `700 50px ${F}`;
     for (const l of wrap(g, s.heading, W - 120, 2)) {
       g.fillText(l, 60, y);
       y += 60;
@@ -348,9 +343,9 @@ export function paintSlide(c: HTMLCanvasElement, p: Presentation | null, index: 
   }
   if (codeLines.length) {
     const top = Math.min(y + 6, bottom - codeH);
-    g.fillStyle = "#1e1f2e";
+    g.fillStyle = "#1f1e1b";
     g.fillRect(60, top - 20, W - 120, codeH);
-    g.fillStyle = "#cdd6f4";
+    g.fillStyle = "#e6e0d3";
     g.font = `24px ui-monospace, Consolas, monospace`;
     codeLines.forEach((l, i) => g.fillText(l.slice(0, 90), 80, top + 6 + i * 30));
   }
@@ -386,15 +381,15 @@ export function paintStandupBoard(c: HTMLCanvasElement, p: ProgressState | null,
   const H = c.height;
   const s = p?.session ?? null;
   const tone = TONES.find((t) => t.id === s?.tone) ?? null;
-  g.fillStyle = "#1b1d2e";
+  g.fillStyle = "#1f1e1b";
   g.fillRect(0, 0, W, H);
   // A band in the tone's color across the top.
-  g.fillStyle = tone?.color ?? "#ffd166";
+  g.fillStyle = tone?.color ?? "#e3b34c";
   g.fillRect(0, 0, W, 92);
   g.fillStyle = INK;
   g.textAlign = "left";
   g.textBaseline = "middle";
-  g.font = `900 46px ${F}`;
+  g.font = `700 46px ${F}`;
   g.fillText(s ? `${tone?.icon ?? "🔥"} ${tone?.label ?? "Focus"} · stand-up done` : "☀️ Stand-up", 32, 48);
   g.textAlign = "right";
   g.font = `800 30px ${F}`;
@@ -423,12 +418,12 @@ export function paintStandupBoard(c: HTMLCanvasElement, p: ProgressState | null,
   const goal = p ? ((s?.goalId && p.goals.find((x) => x.id === s.goalId)) || p.goals.find((x) => !x.doneAt)) : undefined;
   if (goal) {
     const pr = goalProgress(goal);
-    g.fillStyle = "#ffd166";
-    g.font = `900 36px ${F}`;
+    g.fillStyle = "#e3b34c";
+    g.font = `700 36px ${F}`;
     const [title] = wrap(g, `🎯 ${goal.title}`, W - 200, 1);
     g.fillText(title ?? "", 32, y);
     g.textAlign = "right";
-    g.fillStyle = "#06d6a0";
+    g.fillStyle = "#4f8a66";
     g.fillText(`${pr.done}/${pr.total}`, W - 32, y);
     y += 56;
     // The loop: plan → build → review → ship → shipped.
@@ -439,11 +434,11 @@ export function paintStandupBoard(c: HTMLCanvasElement, p: ProgressState | null,
       const x = 32 + i * sw;
       g.beginPath();
       g.roundRect(x + 4, y - 24, sw - 8, 48, 24);
-      g.fillStyle = i < at ? "#06d6a0" : i === at ? (tone?.color ?? "#ff8a5b") : "#2f3250";
+      g.fillStyle = i < at ? "#4f8a66" : i === at ? (tone?.color ?? "#b8502f") : "#3b3932";
       g.fill();
       g.fillStyle = i <= at ? INK : "#8c8fb0";
       g.textAlign = "center";
-      g.font = `900 24px ${F}`;
+      g.font = `700 24px ${F}`;
       g.fillText(`${i < at ? "✓ " : ""}${goal.kind === "research" ? st.research : st.build}`, x + sw / 2, y + 1);
     });
     y += 60;
@@ -466,7 +461,7 @@ export function paintStandupBoard(c: HTMLCanvasElement, p: ProgressState | null,
     const ry = y + rowH * Math.floor(i / cols) + rowH / 2;
     dot(g, x + 14, ry, 12, STATUS_BULB[w.status]);
     g.fillStyle = "#fff";
-    g.font = `900 26px ${F}`;
+    g.font = `700 26px ${F}`;
     g.fillText(AGENT_LABELS[w.agent], x + 36, ry - 1);
     const nw = g.measureText(AGENT_LABELS[w.agent]).width;
     g.fillStyle = "#b9bbd6";
@@ -495,8 +490,8 @@ export function paintIdeaBoard(c: HTMLCanvasElement, ideas: Idea[], thumbs: Map<
   g.textBaseline = "middle";
   if (!ideas.length) {
     g.textAlign = "center";
-    g.fillStyle = "#3a86ff";
-    g.font = `900 64px ${F}`;
+    g.fillStyle = "#3e6a8a";
+    g.font = `700 64px ${F}`;
     g.fillText("💡 Got an idea?", W / 2, H * 0.36);
     g.fillStyle = "#5c5f77";
     g.font = `800 36px ${F}`;
@@ -531,12 +526,12 @@ export function paintIdeaBoard(c: HTMLCanvasElement, ideas: Idea[], thumbs: Map<
       g.drawImage(img, -tw / 2, -nh / 2 + 12, tw, th);
     } else {
       g.textAlign = "center";
-      g.font = `900 72px ${F}`;
+      g.font = `700 72px ${F}`;
       g.fillText(idea.status === "handed" ? "🤝" : idea.status === "goal" ? "🎯" : "💡", 0, -nh / 2 + 12 + th / 2);
     }
     g.fillStyle = INK;
     g.textAlign = "center";
-    g.font = `900 30px ${F}`;
+    g.font = `700 30px ${F}`;
     const [line] = wrap(g, idea.title, nw - 24, 1);
     g.fillText(line ?? "", 0, nh / 2 - 32);
     g.restore();
@@ -564,7 +559,7 @@ export function paintPipelineBoard(c: HTMLCanvasElement, p: Pipeline | null, des
   if (!p) {
     g.textAlign = "center";
     g.fillStyle = "#ffffff";
-    g.font = `900 72px ${F}`;
+    g.font = `700 72px ${F}`;
     g.fillText("🛰 No goal on the board yet", w / 2, h / 2 - 40);
     g.fillStyle = "#a9b8f0";
     g.font = `800 40px ${F}`;
@@ -575,7 +570,7 @@ export function paintPipelineBoard(c: HTMLCanvasElement, p: Pipeline | null, des
   // The goal, and how far along it is.
   g.textAlign = "left";
   g.fillStyle = "#ffffff";
-  g.font = `900 54px ${F}`;
+  g.font = `700 54px ${F}`;
   g.fillText(wrap(g, `${p.stage === "shipped" ? "🚀" : "🎯"} ${p.goal.title}`, w - 620, 1)[0] ?? "", pad, 54);
   const bw = 400;
   const bx = w - pad - bw;
@@ -591,7 +586,7 @@ export function paintPipelineBoard(c: HTMLCanvasElement, p: Pipeline | null, des
   }
   g.textAlign = "right";
   g.fillStyle = "#7cf29a";
-  g.font = `900 44px ${F}`;
+  g.font = `700 44px ${F}`;
   g.fillText(`${Math.round(p.progress * 100)}%`, bx - 20, 56);
 
   // The lanes.
@@ -611,8 +606,8 @@ export function paintPipelineBoard(c: HTMLCanvasElement, p: Pipeline | null, des
     g.fillStyle = lane.color;
     g.fill();
     g.textAlign = "left";
-    g.fillStyle = "#1b1d2e";
-    g.font = `900 32px ${F}`;
+    g.fillStyle = "#1f1e1b";
+    g.font = `700 32px ${F}`;
     g.fillText(`${lane.icon} ${lane.label}`, x + 18, top + 32);
     g.textAlign = "right";
     g.fillText(String(cards.length), x + lw - 20, top + 32);
@@ -623,7 +618,7 @@ export function paintPipelineBoard(c: HTMLCanvasElement, p: Pipeline | null, des
       const y = top + 74 + n * (ch + 10);
       g.beginPath();
       g.roundRect(x + 12, y, lw - 24, ch, 14);
-      g.fillStyle = k.blocked ? "#fff3c4" : "#fffaf3";
+      g.fillStyle = k.blocked ? "#fff3c4" : "#fbf8f1";
       g.fill();
       if (k.blocked) {
         g.lineWidth = 5;
@@ -638,7 +633,7 @@ export function paintPipelineBoard(c: HTMLCanvasElement, p: Pipeline | null, des
       }
       g.textAlign = "left";
       g.fillStyle = INK;
-      g.font = `900 28px ${F}`;
+      g.font = `700 28px ${F}`;
       g.fillText(wrap(g, k.task.title, x + lw - 30 - tx, 1)[0] ?? "", tx, y + 32);
       g.fillStyle = k.blocked ? "#8a5a00" : MUTED;
       g.font = `800 23px ${F}`;
@@ -647,8 +642,8 @@ export function paintPipelineBoard(c: HTMLCanvasElement, p: Pipeline | null, des
     });
     if (shown.length < cards.length) {
       g.textAlign = "center";
-      g.fillStyle = "#cdd6f4";
-      g.font = `900 28px ${F}`;
+      g.fillStyle = "#e6e0d3";
+      g.font = `700 28px ${F}`;
       g.fillText(`+ ${cards.length - shown.length} more`, x + lw / 2, top + 74 + shown.length * (ch + 10) + 40);
     }
   });
@@ -660,7 +655,7 @@ export function paintPipelineBoard(c: HTMLCanvasElement, p: Pipeline | null, des
   g.fillStyle = calm ? "#1f5f45" : "#ffb400";
   g.fill();
   g.textAlign = "left";
-  g.fillStyle = calm ? "#d5ffe6" : "#1b1d2e";
-  g.font = `900 34px ${F}`;
+  g.fillStyle = calm ? "#d5ffe6" : "#1f1e1b";
+  g.font = `700 34px ${F}`;
   g.fillText(wrap(g, `${calm ? "🟢" : "👉"} ${p.bottleneck.text}`, w - pad * 2 - 60, 1)[0] ?? "", pad + 26, h - 50);
 }

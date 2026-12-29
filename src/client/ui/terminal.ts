@@ -72,10 +72,10 @@ export class TerminalOverlay {
       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
       fontSize: 14,
       theme: {
-        background: "#1e1f2e",
-        foreground: "#cdd6f4",
-        cursor: "#ff8a5b",
-        selectionBackground: "#585b70",
+        background: "#1f1e1b",
+        foreground: "#e6e0d3",
+        cursor: "#b8502f",
+        selectionBackground: "#5a564c",
       },
     });
     copyOnSelect(term);

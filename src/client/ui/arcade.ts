@@ -1,3 +1,4 @@
+import { FONT } from "../scene/toon.js";
 import type { ArcadeId } from "../../shared/layout.js";
 import { ARCADES } from "../../shared/layout.js";
 import { esc, openModal } from "./modal.js";
@@ -17,7 +18,7 @@ import "../styles/arcade.css";
 const KEY = "domain.arcade.best";
 const W = 480;
 const H = 480;
-const F = 'Nunito, ui-rounded, "Segoe UI", system-ui, sans-serif';
+const F = FONT;
 
 function readBest(): Record<string, number> {
   try {

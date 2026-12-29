@@ -13,7 +13,6 @@ import * as THREE from "three";
 // Only what moved gets its matrices recomputed (see there).
 import "./fastMatrices.js";
 import { drawnBy, isMergedPart, mergeStatic, mergeStats, pinsOf } from "./mergeStatic.js";
-import { OutlineEffect } from "three/examples/jsm/effects/OutlineEffect.js";
 import type { Desk, Look, Peer, Presentation } from "../../shared/protocol.js";
 import type { Idea } from "../../shared/ideas.js";
 import { AGENT_LABELS } from "../../shared/protocol.js";
@@ -48,6 +47,8 @@ const CCTV_CYCLE_MS = 8000;
 import { buildOffice, type Collider, type LiveBoard, type Office } from "./office.js";
 import { buildRooms, type Rooms } from "./rooms.js";
 import { buildGameRoom, type GameRoom } from "./gameroom.js";
+import { listenToStudio, studioPlaced } from "./studio.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { buildProps, modelsPlaced, type Props } from "./props.js";
 import { buildCars, drive, type Car, type DriveInput } from "./cars.js";
 import { addExtras, type Extras } from "./extras.js";
@@ -65,7 +66,7 @@ import {
   paintWorkersBoard,
 } from "./boards.js";
 import { TONES, briefLine, type ProgressState, type ToneId } from "../../shared/progress.js";
-import { disposeSprite, fitLabels, label, textSprite } from "./toon.js";
+import { DISPLAY, disposeSprite, fitLabels, label, textSprite } from "./toon.js";
 
 /**
  * The 3D office: renderer, camera, lights and the room (office.ts), plus the
@@ -102,7 +103,6 @@ interface PeerView {
 
 export class World {
   readonly renderer: THREE.WebGLRenderer;
-  private effect: OutlineEffect;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   /** The local player's avatar group; moved by the Player controller. */
@@ -203,14 +203,21 @@ export class World {
     // Shadows are redrawn when render() says so (see there).
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    // keepAlive: an outline material is kept once made — otherwise one unused for a second is thrown away and remade (a hitch) when you come back to that room.
-    this.effect = new OutlineEffect(this.renderer, { defaultThickness: 0.0032, defaultColor: [0.17, 0.18, 0.26], defaultKeepAlive: true });
+    // Highlights roll off instead of clipping; screens and signs keep their colors.
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.02;
 
     this.scene.background = new THREE.Color("#bfe3ff");
     this.scene.fog = new THREE.Fog("#bfe3ff", 40, 90);
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 200);
 
-    this.hemi = new THREE.HemisphereLight("#fff5e6", "#c9a27a", 1.5);
+    // What leather, brass and polished wood reflect: a soft-lit room.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.42;
+    pmrem.dispose();
+
+    this.hemi = new THREE.HemisphereLight("#fffaf2", "#a8937c", 1.35);
     this.scene.add(this.hemi);
     this.ambient = new THREE.AmbientLight("#ffffff", 0.55);
     this.scene.add(this.ambient);
@@ -309,11 +316,13 @@ export class World {
     // The cars go in after: they move, so the see-through pass (fixed boxes) must never hide bits of them — their roofs vanished as you got in.
     this.rooms.areas.grounds.add(street.group);
     // Props' models load after this: each joins the camera's see-through pass as it arrives.
-    this.props.onModel = (m) => {
+    const arrived = (m: THREE.Object3D) => {
       m.updateWorldMatrix(true, true);
       this.collectOccludable([m]);
       this.warm(m);
     };
+    this.props.onModel = arrived;
+    listenToStudio(arrived);
     this.occluders = [...cameraOccluders(), ...this.upstairs.occluders, ...this.teamFloor.occluders, ...this.moreTeamFloors.flatMap((f) => f.occluders)];
     this.occluders.push({
       minX: ELEVATOR.x - ELEVATOR.width / 2,
@@ -399,9 +408,10 @@ export class World {
     const target = isIndoors(p.x, p.z) ? Math.max(this.daylight, 0.8) : this.daylight;
     this.seen += (target - this.seen) * Math.min(1, dt * 2.5);
     const l = this.seen;
-    this.sun.intensity = 0.25 + 1.35 * l;
-    this.hemi.intensity = 0.55 + 0.95 * l;
-    this.ambient.intensity = 0.22 + 0.33 * l;
+    this.sun.intensity = 0.25 + 1.55 * l;
+    this.hemi.intensity = 0.5 + 1.15 * l;
+    this.ambient.intensity = 0.18 + 0.5 * l;
+    this.scene.environmentIntensity = 0.16 + 0.26 * l;
     this.ambient.color.set("#ffffff").lerp(new THREE.Color("#8fa4ff"), (1 - l) * 0.5);
   }
 
@@ -1158,7 +1168,7 @@ export class World {
 
   render(): void {
     fitLabels(this.camera.getWorldPosition(this.camAt));
-    // In VR: one plain pass per eye (outlines would double the cost), and the
+    // In VR: one plain pass per eye, and the
     // quality stays where it is — the headset sets its own frame rate.
     if (this.renderer.xr.isPresenting) {
       this.renderer.render(this.scene, this.camera);
@@ -1171,8 +1181,7 @@ export class World {
     // halves the shadow pass).
     this.shadowTick = (this.shadowTick + 1) % 2;
     this.renderer.shadowMap.needsUpdate = this.quality === "high" || this.shadowTick === 0;
-    if (this.outlines) this.drawOutlined();
-    else this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
     relight();
     this.trackFrame();
   }
@@ -1181,20 +1190,6 @@ export class World {
   /** How the furniture merge went (for the perf scripts). */
   get merged(): typeof mergeStats {
     return mergeStats;
-  }
-
-  /** The scene, then its outlines. */
-  private drawOutlined(): void {
-    // The outline pass walks the scene twice to swap materials: only what's visible
-    // (whole floors and areas are hidden at a time, and merged furniture's originals
-    // are drawn by their merged pieces — no need to walk them).
-    const traverse = this.scene.traverse;
-    this.scene.traverse = this.scene.traverseVisible;
-    try {
-      this.effect.render(this.scene, this.camera);
-    } finally {
-      this.scene.traverse = traverse;
-    }
   }
 
   /** Lights moved out of their rooms (see the constructor), and the room each belongs to. */
@@ -1225,7 +1220,7 @@ export class World {
     // The model files first (they're small and local), so they're warmed up too, and the
     // office from the server (its workers are drawn, and its boards painted, below: the first
     // paint of the monitor wall's terminals took 30–50 ms) — but never wait long.
-    await Promise.race([Promise.all([modelsPlaced(), this.firstSync]), new Promise((r) => setTimeout(r, 4000))]);
+    await Promise.race([Promise.all([modelsPlaced(), studioPlaced(), this.firstSync]), new Promise((r) => setTimeout(r, 4000))]);
     // Every board painted once now, seen or not, so the first look at one is just a look.
     for (const b of this.boards()) {
       b.paint();
@@ -1260,13 +1255,12 @@ export class World {
     try {
       await this.renderer.compileAsync(this.scene, this.camera);
       // The frames drawn while that compiled hid the areas you can't see again: show it all
-      // once more for the draw that compiles the outline and shadow materials (three makes
+      // once more for the draw that compiles the shadow materials (three makes
       // those the first time it draws each thing — so far, only what's seen from the door).
       restore();
       restore = showAll();
       this.renderer.shadowMap.needsUpdate = true;
-      if (this.outlines) this.drawOutlined();
-      else this.renderer.render(this.scene, this.camera);
+      this.renderer.render(this.scene, this.camera);
     } catch {
       /* compiling ahead is only an optimization */
     } finally {
@@ -1302,7 +1296,6 @@ export class World {
 
   // --- graphics quality ------------------------------------------------------------
 
-  private outlines = true;
   private quality: Quality = "balanced";
   private frameTimes: number[] = [];
   private lastFrameAt = 0;
@@ -1312,13 +1305,12 @@ export class World {
   autoQuality = true;
 
   /**
-   * High: outlines, sharp shadows, full resolution. Balanced: outlines and
-   * lighter shadows. Fast: no outlines or shadows, standard resolution — for
+   * High: sharp shadows, full resolution. Balanced:
+   * lighter shadows. Fast: no shadows, standard resolution — for
    * machines where the office feels sluggish.
    */
   setQuality(q: Quality): void {
     this.quality = q;
-    this.outlines = q !== "fast";
     this.renderer.setPixelRatio(q === "high" ? Math.min(devicePixelRatio, 2) : q === "balanced" ? Math.min(devicePixelRatio, 1.25) : 1);
     this.renderer.shadowMap.enabled = q !== "fast";
     const size = q === "high" ? 2048 : 1024;
@@ -1482,26 +1474,26 @@ function keySprite(key: string): THREE.Sprite {
   const c = document.createElement("canvas");
   c.width = c.height = 128;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#2b2d42";
+  g.fillStyle = "#b9b1a2";
   g.beginPath();
-  g.roundRect(10, 16, 108, 104, 22);
+  g.roundRect(14, 18, 100, 100, 16);
   g.fill();
-  g.fillStyle = "#fffaf3";
+  g.fillStyle = "#fbf8f1";
   g.beginPath();
-  g.roundRect(10, 8, 108, 100, 22);
+  g.roundRect(14, 8, 100, 98, 16);
   g.fill();
-  g.lineWidth = 7;
-  g.strokeStyle = "#2b2d42";
+  g.lineWidth = 2;
+  g.strokeStyle = "rgba(38,36,31,.35)";
   g.stroke();
-  g.fillStyle = "#2b2d42";
-  g.font = '900 68px Nunito, ui-rounded, "Segoe UI", system-ui, sans-serif';
+  g.fillStyle = "#26241f";
+  g.font = `800 64px ${DISPLAY}`;
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillText(key, 64, 62);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-  sprite.scale.set(0.42, 0.42, 1);
+  sprite.scale.set(0.34, 0.34, 1);
   sprite.renderOrder = 20;
   return label(sprite);
 }

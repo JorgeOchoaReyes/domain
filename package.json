@@ -23,7 +23,8 @@
     "e2e:team": "tsx scripts/e2e/multiplayer.ts",
     "e2e:ui": "node scripts/e2e/ui-flows.mjs",
     "typecheck": "tsc -p tsconfig.server.json --noEmit && tsc -p tsconfig.client.json --noEmit && tsc -p tsconfig.electron.json --noEmit",
-    "start": "node bin/domain.js",
+    "start": "node scripts/start.mjs",
+    "demo": "node scripts/start.mjs --demo",
     "electron": "npm run build && npm run build:electron && electron dist/electron/main.js",
     "electron:dev": "npm run build:server && npm run build:electron && concurrently -k -n server,vite,electron \"tsx watch src/server/index.ts\" \"vite\" \"cross-env DOMAIN_ELECTRON_URL=http://localhost:5173 DOMAIN_EXTERNAL_SERVER=1 electron dist/electron/main.js\"",
     "test": "node --import tsx --test tests/*.test.ts",
@@ -40,6 +41,11 @@
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^6.0.2",
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
+    "@fontsource-variable/noto-emoji": "^6.0.0",
+    "@fontsource/caveat": "^6.0.1",
+    "@fontsource/dm-mono": "^6.0.0",
     "@types/node": "^22.10.0",
     "@types/three": "^0.169.0",
     "@types/ws": "^8.5.13",

@@ -1,3 +1,4 @@
+import { FONT } from "../scene/toon.js";
 import * as THREE from "three";
 import { wrap } from "../scene/toon.js";
 
@@ -26,8 +27,8 @@ export interface PanelSpec {
 }
 
 const W = 1024;
-const F = 'Nunito, ui-rounded, "Segoe UI", system-ui, sans-serif';
-const INK = "#2b2d42";
+const F = FONT;
+const INK = "#26241f";
 const PAD = 40;
 const BTN_H = 108;
 const GAP = 22;
@@ -112,7 +113,7 @@ export class VrPanel {
       this.texture.dispose();
     }
     g.clearRect(0, 0, W, H);
-    g.fillStyle = "#fffaf3";
+    g.fillStyle = "#fbf8f1";
     g.strokeStyle = INK;
     g.lineWidth = 10;
     g.beginPath();
@@ -136,7 +137,7 @@ export class VrPanel {
     this.rects = this.spec.buttons.map((b, i) => {
       const r = { x: PAD + (i % cols) * (bw + GAP), y: y + Math.floor(i / cols) * (BTN_H + GAP) - 10, w: bw, h: BTN_H };
       const bg = b.tone === "good" ? "#8ff0c8" : b.tone === "bad" ? "#ffc2d1" : "#ffffff";
-      g.fillStyle = i === this.hover ? "#ffd166" : bg;
+      g.fillStyle = i === this.hover ? "#e3b34c" : bg;
       g.lineWidth = 6;
       g.beginPath();
       g.roundRect(r.x, r.y, r.w, r.h, 26);

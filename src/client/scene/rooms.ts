@@ -32,8 +32,9 @@ import {
   LOBBY_OPENING_HEIGHT,
 } from "../../shared/layout.js";
 import type { Collider, LiveBoard } from "./office.js";
-import { PALETTE, chair, pendant, plant, puffGeometry } from "./furniture.js";
-import { box, INK, mesh, noOutline, roundedBox, textPlane, toon } from "./toon.js";
+import { PALETTE, pendant, plant, puffGeometry, mug, roundTable, sofa, succulent } from "./furniture.js";
+import { flat, rug, slab, studio, surface } from "./studio.js";
+import { box, DISPLAY, INK, lathe, mesh, noOutline, roundedBox, textPlane, toon, tube } from "./toon.js";
 
 /**
  * Builds everything outside the open office: every wall of the building (from
@@ -138,9 +139,14 @@ function mapped(tex: THREE.Texture): THREE.MeshToonMaterial {
 
 /** A flat floor over a rect, at a hair above y = 0. */
 function floor(add: Add, r: Rect, mat: THREE.Material, y = 0.002): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(r.maxX - r.minX, r.maxZ - r.minZ), mat);
-  m.rotation.x = -Math.PI / 2;
-  m.position.set((r.minX + r.maxX) / 2, y, (r.minZ + r.maxZ) / 2);
+  // (A real surface's texture is laid in metres; a drawn one is stretched to fit.)
+  const real = (mat as THREE.MeshStandardMaterial).isMeshStandardMaterial;
+  const m = new THREE.Mesh(real ? flat(r.minX, r.minZ, r.maxX, r.maxZ) : new THREE.PlaneGeometry(r.maxX - r.minX, r.maxZ - r.minZ), mat);
+  if (real) m.position.y = y;
+  else {
+    m.rotation.x = -Math.PI / 2;
+    m.position.set((r.minX + r.maxX) / 2, y, (r.minZ + r.maxZ) / 2);
+  }
   m.receiveShadow = true;
   add(m);
   return m;
@@ -155,8 +161,8 @@ function ceiling(add: Add, r: Rect): void {
     const g = tileCanvas.getContext("2d")!;
     g.fillStyle = PALETTE.ceiling;
     g.fillRect(0, 0, 128, 128);
-    g.strokeStyle = "#e2d2bb";
-    g.lineWidth = 4;
+    g.strokeStyle = "#dcd6ca";
+    g.lineWidth = 3;
     g.strokeRect(2, 2, 124, 124);
   }
   const w = r.maxX - r.minX;
@@ -221,12 +227,12 @@ function buildWalls(add: Add, colliders: Collider[]): void {
     // Baseboard and picture rail, standing proud of both faces.
     const alongX = w >= d;
     for (const [y, h] of [
-      [0.09, 0.18],
-      [3.6, 0.08],
+      [0.07, 0.14],
+      [3.6, 0.04],
     ]) {
       // Where two walls meet, their trims overlap in the corner: the ones along z
       // sit a hair lower and thinner so the two never share a face (no flicker).
-      add(mesh(alongX ? box(w, h, d + 0.08) : box(w + 0.08, h - 0.006, d), trimMat, cx, alongX ? y : y - 0.002, cz, false));
+      add(mesh(alongX ? box(w, h, d + 0.05) : box(w + 0.05, h - 0.006, d), trimMat, cx, alongX ? y : y - 0.002, cz, false));
     }
   }
 
@@ -240,7 +246,7 @@ function buildWalls(add: Add, colliders: Collider[]): void {
     add(mesh(box(w, H - height - lift, T), wallMat, cx, (H + height + lift) / 2, z, false));
     add(mesh(box(w + 0.24, 0.14, T + 0.14), trimMat, cx, height + 0.07, z, false));
     // The picture rail carries on over the door (the walls either side only have it up to the opening).
-    if (height < 3.6 - 0.1) add(mesh(box(w, 0.08, T + 0.08), trimMat, cx, 3.6, z, false));
+    if (height < 3.6 - 0.1) add(mesh(box(w, 0.04, T + 0.05), trimMat, cx, 3.6, z, false));
     for (const x of [g.x0, g.x1]) add(mesh(box(0.12, height, T + 0.14), trimMat, x, height / 2, z, false));
   };
   const officeWallZ = FLOOR.maxZ + T / 2;
@@ -370,41 +376,21 @@ function buildRoof(add: Add): void {
 // ---------------------------------------------------------------------------
 
 function buildHall(add: Add): void {
-  const base = canvasTexture(128, 128, (g) => {
-    g.fillStyle = "#e9dfcf";
-    g.fillRect(0, 0, 128, 128);
-    g.fillStyle = "#dfd2bf";
-    g.fillRect(0, 62, 128, 4);
-    g.fillRect(62, 0, 4, 128);
-  }, [(HALL.maxX - HALL.minX) / 1.5, (WING_ROOMS_Z - FLOOR.maxZ) / 1.5]);
-  floor(add, { minX: HALL.minX, maxX: HALL.maxX, minZ: FLOOR.maxZ, maxZ: WING_ROOMS_Z }, mapped(base));
+  floor(add, { minX: HALL.minX, maxX: HALL.maxX, minZ: FLOOR.maxZ, maxZ: WING_ROOMS_Z }, surface("herringbone_parquet", 2.6, { roughness: 0.55, tint: "#f3e3cf" }));
   // A runner down the middle.
-  const runnerTex = canvasTexture(256, 64, (g) => {
-    g.fillStyle = "#c8553d";
-    g.fillRect(0, 0, 256, 64);
-    g.strokeStyle = "#ffd166";
-    g.lineWidth = 4;
-    g.strokeRect(6, 6, 244, 52);
-    g.fillStyle = "#e07a5f";
-    for (let x = 20; x < 256; x += 40) {
-      g.beginPath();
-      g.arc(x, 32, 7, 0, Math.PI * 2);
-      g.fill();
-    }
-  }, [(HALL.maxX - HALL.minX - 2) / 4, 1]);
   const midZ = (HALL.minZ + HALL.maxZ) / 2;
-  floor(add, { minX: HALL.minX + 1, maxX: HALL.maxX - 1, minZ: midZ - 0.8, maxZ: midZ + 0.8 }, mapped(runnerTex), 0.006);
+  add(rug((HALL.minX + HALL.maxX) / 2, midZ, (HALL.maxX - HALL.minX) / 2 - 1, 0.8, "#6f7f72", { square: true, y: 0.006 }));
   ceiling(add, HALL);
 
   // Framed posters on both walls.
   const posters: [string, string, string][] = [
-    ["🚀", "SHIP IT", "#ff8a5b"],
-    ["🧪", "STAY CURIOUS", "#5bc0eb"],
-    ["🐛", "SQUASH BUGS", "#9bc53d"],
-    ["🎯", "ONE GOAL", "#b388eb"],
-    ["☕", "REFUEL", "#ffb400"],
-    ["🤝", "REVIEW KINDLY", "#ef476f"],
-    ["🎮", "PLAY HARD", "#06d6a0"],
+    ["🚀", "SHIP IT", "#c4573a"],
+    ["🧪", "STAY CURIOUS", "#3e566b"],
+    ["🐛", "SQUASH BUGS", "#6f7f4a"],
+    ["🎯", "ONE GOAL", "#8c3f36"],
+    ["☕", "REFUEL", "#c08a3a"],
+    ["🤝", "REVIEW KINDLY", "#4c6656"],
+    ["🎮", "PLAY HARD", "#2f2f33"],
   ];
   const spots: [number, number, number][] = [
     [-16, HALL.minZ + 0.03, 0],
@@ -419,18 +405,18 @@ function buildHall(add: Add): void {
   spots.forEach(([x, z, rot], i) => {
     const [icon, text, color] = posters[i % posters.length];
     const tex = canvasTexture(240, 320, (g) => {
-      g.fillStyle = color;
+      // A two-color print: a cream sheet, one ink.
+      g.fillStyle = "#f3ecdd";
       g.fillRect(0, 0, 240, 320);
-      g.fillStyle = "rgba(255,255,255,.25)";
-      g.beginPath();
-      g.arc(120, 130, 90, 0, Math.PI * 2);
-      g.fill();
-      g.font = "110px serif";
+      g.fillStyle = color;
+      g.fillRect(16, 16, 208, 222);
+      g.fillStyle = "#f3ecdd";
+      g.font = `120px ${DISPLAY}`;
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.fillText(icon, 120, 135);
-      g.fillStyle = "#fff";
-      g.font = '900 30px Nunito, ui-rounded, "Segoe UI", sans-serif';
+      g.fillText(icon, 120, 132);
+      g.fillStyle = color;
+      g.font = `800 26px ${DISPLAY}`;
       g.fillText(text, 120, 278);
     });
     const p = new THREE.Group();
@@ -457,54 +443,88 @@ function buildHall(add: Add): void {
 
 function buildKitchen(add: Add, solid: (x: number, z: number, hw: number, hd: number) => void): void {
   const room: Rect = { minX: BUILDING.minX, maxX: PARTITIONS_X[0], minZ: WING_ROOMS_Z, maxZ: BUILDING.maxZ };
-  const tiles = canvasTexture(128, 128, (g) => {
-    g.fillStyle = "#f7fbf8";
-    g.fillRect(0, 0, 128, 128);
-    g.fillStyle = "#bde0c4";
-    g.fillRect(0, 0, 64, 64);
-    g.fillRect(64, 64, 64, 64);
-  }, [(room.maxX - room.minX) / 1.4, (room.maxZ - room.minZ) / 1.4]);
-  floor(add, room, mapped(tiles));
+  floor(add, room, surface("marble_01", 2.4, { roughness: 0.35, bump: 0.25, tint: "#f4efe6" }));
   ceiling(add, { ...room, maxX: room.maxX - T / 2 });
 
-  // The counter along the west wall, the fridge at its south end.
+  // The counter along the west wall, the fridge at its south end: green cabinets with brass
+  // pulls under a marble top, tiles behind it, an oak shelf over it, the stove set in.
   const c = KITCHEN.counter;
+  const TOP = 0.93;
   const fridgeZ0 = KITCHEN.fridge.z - 0.55;
   const cx = (c.minX + c.maxX) / 2;
-  const len = fridgeZ0 - c.minZ;
-  const cz = c.minZ + len / 2;
-  add(mesh(box(c.maxX - c.minX, 0.86, len), toon("#5bc0eb"), cx, 0.43, cz));
-  add(mesh(box(c.maxX - c.minX + 0.06, 0.07, len + 0.04), toon("#f4f1ea"), cx, 0.895, cz));
-  // Cabinet doors.
-  const knob = toon(INK);
-  for (let z = c.minZ + 0.5; z < fridgeZ0 - 0.2; z += 0.75) {
-    add(mesh(box(0.02, 0.6, 0.62), toon("#7fd0f0"), c.maxX + 0.005, 0.45, z, false));
-    add(mesh(box(0.04, 0.05, 0.05), knob, c.maxX + 0.03, 0.68, z + 0.22, false));
+  const deep = c.maxX - c.minX;
+  const units = 10;
+  const wide = (fridgeZ0 - c.minZ) / units;
+  const STOVE = 1;
+  const green = toon("#4a5d50");
+  const greenLight = toon("#55695b");
+  const brass = toon("#b08d57");
+  const marble = surface("marble_01", 1.6, { roughness: 0.3, bump: 0.2 });
+  for (let i = 0; i < units; i++) {
+    const z = c.minZ + wide * (i + 0.5);
+    if (i === STOVE) {
+      add(studio("electric_stove", { x: cx, z, rotY: Math.PI / 2, scale: [(wide / 0.5) * 0.96, TOP / 0.86, 0.95] }));
+      continue;
+    }
+    add(mesh(box(deep - 0.08, TOP - 0.14, wide - 0.004), green, cx - 0.04, 0.1 + (TOP - 0.14) / 2, z));
+    add(mesh(box(deep - 0.16, 0.1, wide), toon("#2e2d2a"), cx - 0.08, 0.05, z, false));
+    // A drawer over a door, or three drawers.
+    const fronts: [number, number][] = i % 3 === 2 ? [[0.25, 0.26], [0.52, 0.24], [0.77, 0.2]] : [[0.38, 0.52], [0.77, 0.2]];
+    for (const [y, h] of fronts) {
+      add(mesh(box(0.02, h, wide - 0.03), greenLight, c.maxX - 0.07, y, z, false));
+      add(mesh(box(0.02, 0.014, 0.16), brass, c.maxX - 0.045, y + h / 2 - 0.05, z, false));
+    }
   }
-  // Cabinets overhead.
-  add(mesh(box(0.42, 0.75, len), toon("#ffffff"), c.minX + 0.21, 2.35, cz));
+  const tops: [number, number][] = [[c.minZ, c.minZ + wide * STOVE], [c.minZ + wide * (STOVE + 1), fridgeZ0]];
+  for (const [z0, z1] of tops) add(mesh(slab(deep + 0.02, 0.04, z1 - z0), marble, cx, TOP - 0.02, (z0 + z1) / 2));
+  add(mesh(slab(0.02, 0.62, fridgeZ0 - c.minZ), marble, c.minX + 0.01, TOP + 0.31, (c.minZ + fridgeZ0) / 2, false));
+  // The sink, under a bent brass tap.
+  const sinkZ = c.minZ + wide * 2.5;
+  add(mesh(box(0.42, 0.012, 0.6), toon("#8b8d8f"), cx + 0.02, TOP + 0.002, sinkZ, false));
+  add(mesh(box(0.36, 0.006, 0.54), toon("#5c5e60"), cx + 0.02, TOP + 0.008, sinkZ, false));
+  add(mesh(tube([[0, 0, 0], [0, 0.26, 0], [0.08, 0.34, 0], [0.17, 0.3, 0], [0.18, 0.24, 0]], 0.013, 14, 8), brass, c.minX + 0.12, TOP, sinkZ, false));
+  // The hood, and the shelf with what a kitchen collects.
+  const hoodZ = c.minZ + wide * (STOVE + 0.5);
+  add(mesh(box(0.5, 0.1, wide), toon("#b9bab8"), c.minX + 0.26, 1.82, hoodZ));
+  add(mesh(box(0.28, 1.6, 0.3), toon("#c6c7c4"), c.minX + 0.15, 2.65, hoodZ, false));
+  const oak = surface("oak_veneer_01", 1.1);
+  const shelfZ0 = c.minZ + wide * (STOVE + 1) + 0.15;
+  for (const y of [1.78, 2.2]) {
+    add(mesh(slab(0.26, 0.035, fridgeZ0 - shelfZ0 - 0.1), oak, c.minX + 0.14, y, (shelfZ0 + fridgeZ0 - 0.1) / 2));
+    for (let z = shelfZ0 + 0.2; z < fridgeZ0 - 0.2; z += 1.25) add(mesh(box(0.2, 0.16, 0.02), brass, c.minX + 0.11, y - 0.09, z, false));
+  }
+  const jars = [toon("#d8cdb8"), toon("#8c6b4c"), toon("#e9e4d8"), toon("#5c6b5f"), toon("#a8604a")];
+  for (let i = 0; i < 17; i++) {
+    const z = shelfZ0 + 0.25 + i * ((fridgeZ0 - shelfZ0 - 0.6) / 17);
+    const upper = i % 2;
+    const y = (upper ? 2.2 : 1.78) + 0.018;
+    if (i % 5 === 3) {
+      const s = succulent();
+      s.position.set(c.minX + 0.14, y, z);
+      add(s);
+    } else if (i % 4 === 1) {
+      // Bowls, stacked.
+      for (let k = 0; k < 3; k++) add(mesh(lathe([[0, 0], [0.05, 0], [0.1, 0.05], [0.094, 0.05], [0, 0.012]], 18), jars[(i + k) % 3], c.minX + 0.14, y + k * 0.028, z, false));
+    } else {
+      const h = 0.14 + (i % 3) * 0.035;
+      add(mesh(lathe([[0, 0], [0.055, 0], [0.06, 0.01], [0.06, h - 0.02], [0.045, h], [0, h]], 16), jars[i % jars.length], c.minX + 0.14, y, z, false));
+      add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.022, 14), brass, c.minX + 0.14, y + h + 0.01, z, false));
+    }
+  }
+  // The fridge: brushed steel, two doors.
+  const fr = KITCHEN.fridge;
+  add(mesh(roundedBox(0.72, 1.92, 0.98, 0.03), toon("#a9aba9"), fr.x, 0.96, fr.z));
+  for (const [y, h] of [[0.42, 0.72], [1.36, 1.08]] as const) {
+    add(mesh(roundedBox(0.03, h, 0.94, 0.012), toon("#c3c5c2"), fr.x + 0.37, y, fr.z, false));
+    add(mesh(box(0.03, h * 0.5, 0.022), toon("#6f716f"), fr.x + 0.415, y, fr.z - 0.36, false));
+  }
   solid(cx, (c.minZ + c.maxZ) / 2, (c.maxX - c.minX) / 2, (c.maxZ - c.minZ) / 2);
-  // Sink.
-  add(mesh(box(0.5, 0.04, 0.7), toon("#9aa3b2"), cx + 0.05, 0.935, 19.5, false));
-  add(mesh(box(0.42, 0.02, 0.6), toon("#4a5568"), cx + 0.05, 0.95, 19.5, false));
-  const tap = mesh(new THREE.TorusGeometry(0.14, 0.025, 6, 12, Math.PI), toon(PALETTE.metal), c.minX + 0.18, 1.06, 19.5, false);
-  tap.rotation.y = Math.PI / 2;
-  add(tap);
-  // Fridge.
-  const fz = KITCHEN.fridge.z;
-  add(mesh(roundedBox(0.85, 2.1, 1.05, 0.08), toon("#e9ecef"), KITCHEN.fridge.x, 1.05, fz));
-  add(mesh(box(0.02, 0.02, 1.0), toon("#c9ced8"), KITCHEN.fridge.x + 0.43, 1.35, fz, false));
-  for (const y of [0.9, 1.7]) add(mesh(box(0.05, 0.35, 0.05), toon(PALETTE.metal), KITCHEN.fridge.x + 0.46, y, fz - 0.38, false));
-  // Fridge magnets.
-  ["#ef476f", "#ffd166", "#06d6a0"].forEach((col, i) =>
-    add(mesh(new THREE.CircleGeometry(0.05, 10).rotateY(Math.PI / 2), toon(col), KITCHEN.fridge.x + 0.44, 1.55 + i * 0.12, fz + 0.1 - i * 0.12, false)),
-  );
 
   // The coffee machine: red and chrome, a cup under the spout.
   const cm = new THREE.Group();
   cm.position.set(KITCHEN.coffee.x + 0.05, 0.93, KITCHEN.coffee.z);
   cm.rotation.y = Math.PI / 2; // front faces +x, into the room
-  cm.add(mesh(roundedBox(0.62, 0.72, 0.5, 0.08), toon("#e63946"), 0, 0.36, -0.05));
+  cm.add(mesh(roundedBox(0.62, 0.72, 0.5, 0.05), toon("#2f2f2e"), 0, 0.36, -0.05));
   cm.add(mesh(roundedBox(0.66, 0.1, 0.54, 0.05), toon("#c9ced8"), 0, 0.77, -0.05));
   cm.add(mesh(box(0.44, 0.06, 0.3), toon("#c9ced8"), 0, 0.03, 0.2, false));
   cm.add(mesh(box(0.12, 0.12, 0.12), toon(PALETTE.metal), 0, 0.5, 0.24, false));
@@ -515,39 +535,26 @@ function buildKitchen(add: Add, solid: (x: number, z: number, hw: number, hd: nu
   cup.add(mesh(new THREE.CircleGeometry(0.062, 12).rotateX(-Math.PI / 2), toon("#6f4518"), 0, 0.135, 0, false));
   cm.add(cup);
   add(cm);
-  sign(add, "☕ Coffee", KITCHEN.coffee.x + 0.15, 1.95, KITCHEN.coffee.z, Math.PI / 2, 48, "#fff3d6");
+  sign(add, "☕ Coffee", KITCHEN.coffee.x + 0.15, 1.95, KITCHEN.coffee.z, Math.PI / 2, 48, "#fbf8f1");
 
-  // Two round tables with chairs.
-  const colors = PALETTE.chairs;
+  // Two round tables with leather chairs (the south side's clear: a laptop goes there).
   KITCHEN.tables.forEach((t, ti) => {
-    add(mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.06, 24), toon(PALETTE.wood), t.x, 0.75, t.z));
-    add(mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.72, 10), toon(INK), t.x, 0.36, t.z));
-    add(mesh(new THREE.CylinderGeometry(0.35, 0.35, 0.03, 16), toon(INK), t.x, 0.015, t.z, false));
-    const seats: [number, number, number][] = [
-      [0, 1.0, 0],
-      [0, -1.0, Math.PI],
-      [1.0, 0, Math.PI / 2],
-      [-1.0, 0, -Math.PI / 2],
-    ];
-    seats.forEach(([dx, dz, rot], i) => {
-      const ch = chair(colors[(ti * 4 + i) % colors.length]);
-      ch.position.set(t.x + dx, 0, t.z + dz);
-      ch.rotation.y = rot;
-      add(ch);
-    });
-    solid(t.x, t.z, 1.3, 1.3);
-    if (ti === 0) {
-      // A fruit bowl.
-      add(mesh(new THREE.SphereGeometry(0.2, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), toon("#ffffff"), t.x, 0.98, t.z));
-      [
-        ["#ef476f", 0.06, 0],
-        ["#ffd166", -0.07, 0.05],
-        ["#9bc53d", 0, -0.07],
-      ].forEach(([col, ox, oz]) => add(mesh(new THREE.SphereGeometry(0.07, 10, 8), toon(col as string), t.x + (ox as number), 0.86, t.z + (oz as number))));
-    } else {
-      // A pizza box, it's that kind of day.
-      add(mesh(box(0.5, 0.05, 0.5), toon("#f4d6a0"), t.x, 0.805, t.z));
+    const tb = roundTable(0.72, 0.78);
+    tb.position.set(t.x, 0, t.z);
+    const s = succulent();
+    s.position.set(-0.05, 0.78, -0.1);
+    tb.add(s);
+    for (const [dx, dz] of ti ? [[0.42, -0.1], [-0.4, 0.05]] : [[-0.42, 0.02]]) {
+      const m = mug(ti ? "#e9e4d8" : "#4c6656");
+      m.position.set(dx, 0.78, dz);
+      tb.add(m);
     }
+    add(tb);
+    for (const a of [0, 1, 2, 3]) {
+      const turn = (a * Math.PI) / 2;
+      add(studio("dining_chair_02", { x: t.x + Math.sin(turn) * 1.02, z: t.z + Math.cos(turn) * 1.02, rotY: turn + Math.PI, scale: [1.08, 0.98, 1] }));
+    }
+    solid(t.x, t.z, 1.3, 1.3);
     add(pendant(t.x, t.z, 2.9));
   });
 
@@ -562,14 +569,14 @@ function buildKitchen(add: Add, solid: (x: number, z: number, hw: number, hd: nu
 
   // The menu board on the east wall.
   const menu = canvasTexture(512, 384, (g) => {
-    g.fillStyle = "#2f3e46";
+    g.fillStyle = "#2c2b28";
     g.fillRect(0, 0, 512, 384);
     g.fillStyle = "#fff";
     g.textAlign = "center";
-    g.font = '900 44px Nunito, ui-rounded, "Segoe UI", sans-serif';
+    g.font = `900 44px ${DISPLAY}`;
     g.fillText("Today's menu", 256, 64);
     g.textAlign = "left";
-    g.font = '700 32px Nunito, ui-rounded, "Segoe UI", sans-serif';
+    g.font = `700 32px ${DISPLAY}`;
     ["☕  Free coffee (speed boost!)", "🍩  Donuts", "🥗  Big salad", "🍕  Pizza Friday"].forEach((l, i) => g.fillText(l, 40, 140 + i * 58));
   });
   const mb = new THREE.Group();
@@ -593,13 +600,7 @@ function buildKitchen(add: Add, solid: (x: number, z: number, hw: number, hd: nu
 
 function buildStandup(add: Add, solid: (x: number, z: number, hw: number, hd: number) => void): { screen: LiveBoard; ideaBoard: LiveBoard } {
   const room: Rect = { minX: PARTITIONS_X[0], maxX: PARTITIONS_X[1], minZ: WING_ROOMS_Z, maxZ: BUILDING.maxZ };
-  const carpet = canvasTexture(128, 128, (g) => {
-    g.fillStyle = "#ffe8b0";
-    g.fillRect(0, 0, 128, 128);
-    g.fillStyle = "#ffdb8a";
-    for (let y = 8; y < 128; y += 32) for (let x = 8 + ((y / 32) % 2) * 16; x < 128; x += 32) g.fillRect(x, y, 6, 6);
-  }, [(room.maxX - room.minX) / 1.6, (room.maxZ - room.minZ) / 1.6]);
-  floor(add, room, mapped(carpet));
+  floor(add, room, surface("laminate_floor_02", 2.4, { roughness: 0.6 }));
   ceiling(add, { ...room, minX: room.minX + T / 2, maxX: room.maxX - T / 2 });
 
   const screen = screenBoard(add, STANDUP.screen, Math.PI, "☀️ Stand-up");
@@ -609,30 +610,23 @@ function buildStandup(add: Add, solid: (x: number, z: number, hw: number, hd: nu
   g.fillStyle = "#ffd166";
   g.textAlign = "center";
   g.textBaseline = "middle";
-  g.font = '900 72px Nunito, ui-rounded, "Segoe UI", sans-serif';
+  g.font = `900 72px ${DISPLAY}`;
   g.fillText("☀️ Stand-up", screen.canvas.width / 2, screen.canvas.height / 2 - 30);
   g.fillStyle = "#c9ced8";
-  g.font = '700 36px Nunito, ui-rounded, "Segoe UI", sans-serif';
+  g.font = `700 36px ${DISPLAY}`;
   g.fillText("Set the goal and the tone for the session", screen.canvas.width / 2, screen.canvas.height / 2 + 40);
   screen.texture.needsUpdate = true;
 
   // The circle you stand in.
   const c = STANDUP.circle;
-  const ring = new THREE.Mesh(new THREE.RingGeometry(c.r - 0.14, c.r, 56), new THREE.MeshBasicMaterial({ color: "#ff8a5b" }));
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(c.x, 0.012, c.z);
-  add(ring);
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(c.r - 0.14, 56), new THREE.MeshBasicMaterial({ color: "#fff3d6" }));
-  disc.rotation.x = -Math.PI / 2;
-  disc.position.set(c.x, 0.009, c.z);
-  add(disc);
+  add(rug(c.x, c.z, c.r, c.r, "#b98a4e"));
   // Footprints round the edge, where people stand.
-  const foot = new THREE.MeshBasicMaterial({ color: "#ffb38a" });
+  const foot = new THREE.MeshBasicMaterial({ color: "#8a6233" });
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
     const f = new THREE.Mesh(new THREE.CircleGeometry(0.16, 12), foot);
     f.rotation.x = -Math.PI / 2;
-    f.position.set(c.x + Math.sin(a) * (c.r - 0.45), 0.014, c.z + Math.cos(a) * (c.r - 0.45));
+    f.position.set(c.x + Math.sin(a) * (c.r - 0.45), 0.02, c.z + Math.cos(a) * (c.r - 0.45));
     add(f);
   }
 
@@ -646,9 +640,9 @@ function buildStandup(add: Add, solid: (x: number, z: number, hw: number, hd: nu
 
   // A sticky-note wall on the west partition.
   const corkX = room.minX + T / 2 + 0.04;
-  const cork = mesh(box(0.05, 1.8, 6.4), toon("#d4a373"), corkX, 1.8, 23.2, false);
+  const cork = mesh(box(0.05, 1.8, 6.4), toon("#b98f66"), corkX, 1.8, 23.2, false);
   add(cork);
-  const noteColors = ["#ffd166", "#ff8fab", "#8ecae6", "#b5e48c", "#e0c3fc"];
+  const noteColors = ["#f0d97a", "#e8b6a0", "#b9cdd0", "#cfd8a8", "#efe6d0"];
   const notes = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.28, 0.28), new THREE.MeshBasicMaterial({ color: "#ffffff" }), 48);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -702,29 +696,16 @@ function buildStandup(add: Add, solid: (x: number, z: number, hw: number, hd: nu
 
 function buildLobby(add: Add, solid: (x: number, z: number, hw: number, hd: number) => void): (dt: number, p: { x: number; z: number }) => void {
   const room: Rect = { minX: PARTITIONS_X[1], maxX: PARTITIONS_X[2], minZ: WING_ROOMS_Z, maxZ: BUILDING.maxZ + T };
-  const stone = canvasTexture(256, 256, (g) => {
-    g.fillStyle = "#ece8e1";
-    g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = "#d6d0c4";
-    g.lineWidth = 3;
-    g.strokeRect(1, 1, 126, 126);
-    g.strokeRect(129, 1, 126, 126);
-    g.strokeRect(1, 129, 126, 126);
-    g.strokeRect(129, 129, 126, 126);
-    g.fillStyle = "rgba(255,255,255,.6)";
-    g.fillRect(20, 20, 40, 6);
-    g.fillRect(150, 160, 50, 6);
-  }, [(room.maxX - room.minX) / 2, (room.maxZ - room.minZ) / 2]);
-  floor(add, room, mapped(stone));
+  floor(add, room, surface("marble_01", 2.4, { roughness: 0.35, bump: 0.25, tint: "#f4efe6" }));
   ceiling(add, { minX: room.minX + T / 2, maxX: room.maxX - T / 2, minZ: WING_ROOMS_Z, maxZ: BUILDING.maxZ });
 
   // Reception desk, long along z on the west side.
   const d = LOBBY.desk;
   const desk = new THREE.Group();
   desk.position.set(d.x, 0, d.z);
-  desk.add(mesh(roundedBox(0.8, 1.05, d.length, 0.1), toon(PALETTE.wood), 0, 0.525, 0));
-  desk.add(mesh(roundedBox(0.95, 0.06, d.length + 0.1, 0.06), toon("#ffffff"), 0, 1.08, 0));
-  desk.add(mesh(box(0.02, 0.3, d.length - 0.3), toon("#ff8a5b"), 0.41, 0.7, 0, false));
+  desk.add(mesh(slab(0.8, 1.05, d.length), surface("walnut_veneer", 1.1, { roughness: 0.45 }), 0, 0.525, 0));
+  desk.add(mesh(slab(0.95, 0.05, d.length + 0.1), surface("marble_01", 1.6, { roughness: 0.3, bump: 0.2 }), 0, 1.085, 0));
+  desk.add(mesh(box(0.02, 0.02, d.length - 0.3), toon("#b08d57"), 0.41, 0.72, 0, false));
   // Monitor and a bell.
   desk.add(mesh(box(0.05, 0.36, 0.55), toon("#1b1d2e"), -0.2, 1.35, -0.4));
   desk.add(mesh(box(0.04, 0.12, 0.04), toon(INK), -0.2, 1.15, -0.4, false));
@@ -733,19 +714,16 @@ function buildLobby(add: Add, solid: (x: number, z: number, hw: number, hd: numb
   solid(d.x, d.z, 0.48, d.length / 2 + 0.05);
 
   // The company sign behind the desk.
-  sign(add, "🏢 domain", room.minX + T / 2 + 0.03, 3.2, d.z, Math.PI / 2, 110, "#fff3d6");
+  sign(add, "🏢 domain", room.minX + T / 2 + 0.03, 3.2, d.z, Math.PI / 2, 110, "#fbf8f1");
   sign(add, "Make work fun — without faking it", room.minX + T / 2 + 0.03, 2.35, d.z, Math.PI / 2, 34);
 
   // A couch on the east side, facing west.
   const c = LOBBY.couch;
-  const couch = new THREE.Group();
+  const couch = sofa(2.1);
   couch.position.set(c.x, 0, c.z);
-  const fabric = toon("#5bc0eb");
-  couch.add(mesh(roundedBox(0.9, 0.45, 2.2, 0.12), fabric, 0, 0.25, 0));
-  couch.add(mesh(roundedBox(0.25, 0.75, 2.2, 0.1), fabric, 0.33, 0.6, 0));
-  for (const s of [-1, 1]) couch.add(mesh(roundedBox(0.9, 0.6, 0.22, 0.08), fabric, 0, 0.4, s * 1.0));
-  for (const s of [-1, 1]) couch.add(mesh(roundedBox(0.55, 0.14, 0.95, 0.06), toon("#8ecae6"), -0.08, 0.53, s * 0.48));
+  couch.rotation.y = -Math.PI / 2;
   add(couch);
+  add(rug(c.x - 1.1, c.z, 1.15, 1.7, "#a9604a"));
   solid(c.x, c.z, 0.47, 1.12);
 
   for (const [x, z, k] of [
@@ -761,13 +739,13 @@ function buildLobby(add: Add, solid: (x: number, z: number, hw: number, hd: numb
 
   // Welcome mat inside the doors.
   const matTex = canvasTexture(256, 128, (g) => {
-    g.fillStyle = "#8a5a3b";
+    g.fillStyle = "#3f3a33";
     g.fillRect(0, 0, 256, 128);
-    g.strokeStyle = "#ffd166";
+    g.strokeStyle = "#c9b48f";
     g.lineWidth = 6;
     g.strokeRect(10, 10, 236, 108);
-    g.fillStyle = "#ffd166";
-    g.font = '900 40px Nunito, ui-rounded, "Segoe UI", sans-serif';
+    g.fillStyle = "#c9b48f";
+    g.font = `700 40px ${DISPLAY}`;
     g.textAlign = "center";
     g.textBaseline = "middle";
     g.fillText("WELCOME", 128, 66);
@@ -822,62 +800,16 @@ function buildLobby(add: Add, solid: (x: number, z: number, hw: number, hd: numb
 
 function buildGrounds(add: Add, solid: (x: number, z: number, hw: number, hd: number) => void): (now: number) => void {
   // Grass to the horizon.
-  const grassTex = canvasTexture(512, 512, (g) => {
-    g.fillStyle = "#8fd16b";
-    g.fillRect(0, 0, 512, 512);
-    // Soft patches of lighter and darker lawn, then blades in little tufts (drawn round the edges too, so it tiles).
-    const at = (i: number, a: number, b: number) => [(i * a + 37) % 512, (i * b + 91) % 512];
-    const tiled = (x: number, y: number, r: number, draw: (x: number, y: number) => void) => {
-      for (const dx of [-512, 0, 512]) for (const dy of [-512, 0, 512]) if (x + dx > -r && x + dx < 512 + r && y + dy > -r && y + dy < 512 + r) draw(x + dx, y + dy);
-    };
-    for (let i = 0; i < 14; i++) {
-      const [x, y] = at(i, 211, 149);
-      g.fillStyle = i % 2 ? "rgba(166,224,126,.4)" : "rgba(118,190,88,.34)";
-      tiled(x, y, 90, (px, py) => {
-        g.beginPath();
-        g.ellipse(px, py, 50 + (i % 4) * 12, 34 + (i % 3) * 10, i, 0, Math.PI * 2);
-        g.fill();
-      });
-    }
-    g.lineWidth = 2.5;
-    g.lineCap = "round";
-    for (let i = 0; i < 120; i++) {
-      const [x, y] = at(i, 157, 283);
-      g.strokeStyle = i % 3 ? "#78bd55" : "#aee486";
-      tiled(x, y, 14, (px, py) => {
-        for (const k of [-1, 0, 1]) {
-          g.beginPath();
-          g.moveTo(px + k * 3, py);
-          g.lineTo(px + k * 6, py - 9 - (k ? 0 : 3));
-          g.stroke();
-        }
-      });
-    }
-  }, [60, 60]);
-  const grass = new THREE.Mesh(new THREE.PlaneGeometry(480, 480), mapped(grassTex));
-  grass.rotation.x = -Math.PI / 2;
-  grass.position.set(0, -0.02, 13);
+  const grass = new THREE.Mesh(flat(-240, -227, 240, 253), surface("grass_ground", 5, { tint: "#7d9354", roughness: 1, bump: 0.8 }));
+  grass.position.y = -0.02;
   grass.receiveShadow = true;
   add(grass);
 
   // The plaza out front, a path to the street, and a round plaza for the fountain.
-  const paving = (w: number, d: number) =>
-    mapped(
-      canvasTexture(128, 128, (g) => {
-        g.fillStyle = "#dcd6cc";
-        g.fillRect(0, 0, 128, 128);
-        g.strokeStyle = "#c4bcae";
-        g.lineWidth = 3;
-        g.strokeRect(1, 1, 62, 62);
-        g.strokeRect(65, 1, 62, 62);
-        g.strokeRect(33, 65, 62, 62);
-        g.strokeRect(-31, 65, 62, 62);
-        g.strokeRect(97, 65, 62, 62);
-      }, [w / 1.6, d / 1.6]),
-    );
-  floor(add, PLAZA, paving(PLAZA.maxX - PLAZA.minX, PLAZA.maxZ - PLAZA.minZ), 0.004);
+  const paving = surface("marble_01", 3, { roughness: 0.85, tint: "#d3d2ce" });
+  floor(add, PLAZA, paving, 0.004);
   const path = { minX: FOUNTAIN.x - 1.3, maxX: FOUNTAIN.x + 1.3, minZ: PLAZA.maxZ, maxZ: SIDEWALK.minZ };
-  floor(add, path, paving(2.6, path.maxZ - path.minZ), 0.004);
+  floor(add, path, paving, 0.004);
   const round = new THREE.Mesh(new THREE.CircleGeometry(FOUNTAIN.r + 1.9, 40), toon("#dcd6cc"));
   round.rotation.x = -Math.PI / 2;
   round.position.set(FOUNTAIN.x, 0.006, FOUNTAIN.z);
@@ -887,16 +819,16 @@ function buildGrounds(add: Add, solid: (x: number, z: number, hw: number, hd: nu
   // The fountain.
   const f = new THREE.Group();
   f.position.set(FOUNTAIN.x, 0, FOUNTAIN.z);
-  const stoneMat = toon("#c9ced8");
+  const stoneMat = toon("#c8c3b8");
   f.add(mesh(new THREE.CylinderGeometry(FOUNTAIN.r, FOUNTAIN.r + 0.1, 0.55, 32, 1, true), stoneMat, 0, 0.275, 0));
   f.add(mesh(new THREE.TorusGeometry(FOUNTAIN.r, 0.12, 6, 32).rotateX(Math.PI / 2), stoneMat, 0, 0.55, 0));
-  const water = new THREE.Mesh(new THREE.CircleGeometry(FOUNTAIN.r - 0.05, 32), toon("#5bc0eb"));
+  const water = new THREE.Mesh(new THREE.CircleGeometry(FOUNTAIN.r - 0.05, 32), toon("#7fa3a8"));
   water.rotation.x = -Math.PI / 2;
   water.position.y = 0.42;
   f.add(water);
   f.add(mesh(new THREE.CylinderGeometry(0.22, 0.32, 1.3, 14), stoneMat, 0, 0.9, 0));
   f.add(mesh(new THREE.CylinderGeometry(0.9, 0.35, 0.25, 20), stoneMat, 0, 1.6, 0));
-  const top = new THREE.Mesh(new THREE.CircleGeometry(0.8, 20), toon("#8ecae6"));
+  const top = new THREE.Mesh(new THREE.CircleGeometry(0.8, 20), toon("#a3bfc2"));
   top.rotation.x = -Math.PI / 2;
   top.position.y = 1.72;
   f.add(top);
@@ -917,7 +849,7 @@ function buildGrounds(add: Add, solid: (x: number, z: number, hw: number, hd: nu
   const wb = WORLD_BOUNDS;
   floor(add, { minX: wb.minX - 6, maxX: wb.maxX + 6, minZ: SIDEWALK.minZ, maxZ: SIDEWALK.maxZ }, toon("#e3ddd2"), 0.008);
   add(mesh(box(wb.maxX - wb.minX + 12, 0.12, 0.2), toon("#c4bcae"), 0, 0.06, SIDEWALK.maxZ, false));
-  floor(add, { minX: wb.minX - 6, maxX: wb.maxX + 6, minZ: STREET.minZ, maxZ: STREET.maxZ }, toon("#4a4e5a"), 0.005);
+  floor(add, { minX: wb.minX - 6, maxX: wb.maxX + 6, minZ: STREET.minZ, maxZ: STREET.maxZ }, toon("#4a4a49"), 0.005);
   const laneZ = (STREET.minZ + STREET.maxZ) / 2;
   const dashCount = Math.floor((wb.maxX - wb.minX + 12) / 3);
   const dashes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.6, 0.18).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffd166" }), dashCount);
@@ -937,7 +869,7 @@ function buildGrounds(add: Add, solid: (x: number, z: number, hw: number, hd: nu
     const W = g.canvas.width;
     const Hh = g.canvas.height;
     for (let i = 0; i < 12; i++) {
-      g.fillStyle = i % 2 ? "#9ddc78" : "#a9e386";
+      g.fillStyle = i % 2 ? "#86a15c" : "#93ad68";
       g.fillRect((i * W) / 12, 0, W / 12 + 1, Hh);
     }
     g.strokeStyle = "#ffffff";
@@ -1160,7 +1092,7 @@ function buildGrounds(add: Add, solid: (x: number, z: number, hw: number, hd: nu
   colliders((wb.minX + wb.maxX) / 2, fenceZ, (wb.maxX - wb.minX) / 2, 0.1);
 
   // The building's name over the front doors, outside.
-  sign(add, "🏢 domain HQ", (FRONT_DOOR.x0 + FRONT_DOOR.x1) / 2, 4.6, BUILDING.maxZ + T + 0.05, 0, 120, "#fff3d6");
+  sign(add, "🏢 domain HQ", (FRONT_DOOR.x0 + FRONT_DOOR.x1) / 2, 4.6, BUILDING.maxZ + T + 0.05, 0, 120, "#fbf8f1");
   // An awning over the doors.
   const aw = FRONT_AWNING;
   add(mesh(box(aw.maxX - aw.minX, aw.thick, aw.maxZ - aw.minZ), toon("#ff8a5b"), (aw.minX + aw.maxX) / 2, aw.y, (aw.minZ + aw.maxZ) / 2));

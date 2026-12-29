@@ -3,6 +3,7 @@ import { ATRIUM, DOOR_HEIGHT, FLOOR, MISSION, WALL_HEIGHT, WALL_T, WEST, WEST_DO
 import { LANES } from "../../shared/pipeline.js";
 import type { Collider, LiveBoard } from "./office.js";
 import { PALETTE, chair, foliage, leafGeometry, mug, pendant, plant, roundTable } from "./furniture.js";
+import { flat, surface } from "./studio.js";
 import { INK, box, lathe, mesh, noOutline, roundedBox, textPlane, toon, tube } from "./toon.js";
 
 /**
@@ -400,22 +401,10 @@ function buildRocket(g: THREE.Group): { rocket: THREE.Group; flame: THREE.Object
 
 function buildAtrium(g: THREE.Group, solid: (x: number, z: number, hw: number, hd: number) => void): (now: number) => void {
   // Pale stone flags, each a slightly different shade.
-  plane(g, WEST.minX, FLOOR.minX, WEST_SPLIT_Z, WEST.maxZ, 0.002, mapped(texture(512, [(WEST.maxX - WEST.minX) / 4, (WEST.maxZ - WEST_SPLIT_Z) / 4], (c) => {
-    c.fillStyle = "#cfc6b6";
-    c.fillRect(0, 0, 512, 512);
-    const shades = ["#ece5d8", "#e6decf", "#f0eadf", "#e2dacb"];
-    for (let y = 0; y < 4; y++) for (let x = -1; x < 4; x++) {
-      c.fillStyle = shades[(((x + 4) % 4) * 3 + y * 5) % 4];
-      c.beginPath();
-      c.roundRect(x * 128 + (y % 2) * 64 + 3, y * 128 + 3, 122, 122, 10);
-      c.fill();
-      if (x === 3 && y % 2) {
-        c.beginPath();
-        c.roundRect(-64 + 3, y * 128 + 3, 122, 122, 10);
-        c.fill();
-      }
-    }
-  })));
+  const flags = new THREE.Mesh(flat(WEST.minX, WEST_SPLIT_Z, FLOOR.minX, WEST.maxZ), surface("smooth_concrete_floor", 3.2, { roughness: 0.8, tint: "#fffaf0" }));
+  flags.position.y = 0.002;
+  flags.receiveShadow = true;
+  g.add(flags);
 
   // The tree, in a round planter with a bench built round it.
   const t = ATRIUM.tree;
@@ -491,7 +480,7 @@ function buildAtrium(g: THREE.Group, solid: (x: number, z: number, hw: number, h
 
   // Café tables, a chair each side, and plants along the glass.
   ATRIUM.tables.forEach((a, i) => {
-    const tb = roundTable(0.55, 0.76, "#fffaf3");
+    const tb = roundTable(0.55, 0.76);
     tb.position.set(a.x, 0, a.z);
     const m = mug(i ? "#06d6a0" : "#ffd166");
     m.position.set(-0.25, 0.76, 0.1);
@@ -499,7 +488,7 @@ function buildAtrium(g: THREE.Group, solid: (x: number, z: number, hw: number, h
     g.add(tb);
     solid(a.x, a.z, 0.5, 0.5);
     for (const s of [1, -1]) {
-      const c = chair(i ? "#9bc53d" : "#ff8a5b");
+      const c = chair(i ? "#59624a" : "#7b5a45");
       c.position.set(a.x, 0, a.z + s * 1.0);
       if (s < 0) c.rotation.y = Math.PI;
       g.add(c);

@@ -2,7 +2,7 @@ import * as THREE from "three";
 
 /**
  * The sky: a dome round the camera with a gradient that meets the fog at the
- * horizon, a sun (or moon), drifting cartoon clouds, a line of far hills and
+ * horizon, a sun (or moon), drifting clouds, a line of far hills and
  * stars at night. It's drawn after everything solid, at the far plane, so it
  * only costs the pixels where you can actually see sky.
  */
@@ -61,12 +61,13 @@ export class Sky {
           float s = dot( d, sunAt );
           c += glow * ( pow( max( s, 0.0 ), 90.0 ) * 0.35 + pow( max( s, 0.0 ), 8.0 ) * 0.08 );
           c = mix( c, glow, smoothstep( 0.9985, 0.9989, s ) );
-          // Clouds: two flat tones with a clean edge, thinning out toward the horizon.
+          // Clouds: soft-edged, shaded underneath, thinning out toward the horizon.
           if ( d.y > 0.02 ) {
             vec2 cp = d.xz / ( d.y + 0.22 ) * 1.15 + vec2( time * 0.006, time * 0.002 );
             float n = puffs( cp );
-            float body = smoothstep( 0.555, 0.575, n );
-            float lit = smoothstep( 0.62, 0.65, puffs( cp + sunAt.xz * 0.12 ) );
+            n += ( noise( cp * 11.0 ) - 0.5 ) * 0.05 + ( noise( cp * 23.0 ) - 0.5 ) * 0.025;
+            float body = smoothstep( 0.5, 0.74, n );
+            float lit = smoothstep( 0.45, 0.75, puffs( cp + sunAt.xz * 0.12 ) );
             vec3 cc = mix( cloud, mix( cloud, zenith, 0.22 ), 1.0 - lit * 0.75 );
             c = mix( c, cc, body * smoothstep( 0.03, 0.2, d.y ) * mix( 0.92, 0.35, night ) );
           }
@@ -92,9 +93,9 @@ export class Sky {
   setHour(hour: number, horizon: THREE.Color, light: number, warm: number): void {
     const u = this.u;
     u.horizon.value.copy(horizon);
-    u.zenith.value.set("#0b1130").lerp(new THREE.Color("#4f9fe8"), light).lerp(new THREE.Color("#7a6bb8"), warm * 0.45);
+    u.zenith.value.set("#0b1130").lerp(new THREE.Color("#5b93c9"), light).lerp(new THREE.Color("#7a6bb8"), warm * 0.45);
     u.cloud.value.set("#3a4675").lerp(new THREE.Color("#ffffff"), light).lerp(new THREE.Color("#ffd0b0"), warm * 0.5);
-    u.hill.value.set("#141d3a").lerp(new THREE.Color("#5f9f78"), light);
+    u.hill.value.set("#141d3a").lerp(new THREE.Color("#6d8a72"), light);
     u.night.value = Math.max(0, 1 - light * 1.6);
     u.glow.value.set("#dfe8ff").lerp(new THREE.Color("#fff0b8"), Math.min(1, light * 2));
     // The sun crosses from east to west between 5 and 20; the moon takes the night.

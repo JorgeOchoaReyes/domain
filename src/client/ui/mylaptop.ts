@@ -56,7 +56,7 @@ const APPS: { id: LaptopApp; icon: string; label: string }[] = [
 
 const HIRE_BUTTON = `<button class="btn small lt-hire" title="Hire at the next free desk — no need to walk to one">＋ Hire a worker</button>`;
 
-const TERM_THEME = { background: "#1e1f2e", foreground: "#cdd6f4", cursor: "#ff8a5b", selectionBackground: "#585b70" };
+const TERM_THEME = { background: "#1f1e1b", foreground: "#e6e0d3", cursor: "#b8502f", selectionBackground: "#5a564c" };
 
 export type LaptopActions = Omit<LoopHandlers, "openLaptop">;
 

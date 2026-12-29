@@ -6,7 +6,7 @@ import { duckWhileListening, ingestVoices, osDictationHint, speak, useVoices } f
 import { openVoices } from "./ui/voices.js";
 import { openGiveTask } from "./ui/waiting.js";
 import type { AgentKind, ClientMessage, Desk, Look, OfficeState, Presentation } from "../shared/protocol.js";
-import { mayDirect, AGENT_KINDS, AGENT_LABELS, DEFAULT_LOOK, coerceLook } from "../shared/protocol.js";
+import { mayDirect, AGENT_LABELS, DEFAULT_LOOK, coerceLook } from "../shared/protocol.js";
 import {
   ARCADES,
   DESK_BY_ID,
@@ -65,7 +65,7 @@ import { ingestLogs, openLogs } from "./ui/logs.js";
 import { openOfficeMenu, type OfficeTile } from "./ui/officemenu.js";
 import { addRepoThen, ingestProjects, openProjects, projectBadge, projectState, setProjectSender } from "./ui/projects.js";
 import { ingestGithub } from "./ui/github.js";
-import { agentsState, ingestAgents, installAgent, isInstalled, setAgentsSender } from "./ui/agents.js";
+import { agentsState, ingestAgents, installAgent, setAgentsSender } from "./ui/agents.js";
 import { openAgentClis } from "./ui/agentclis.js";
 import { canUpdate, updateTarget } from "../shared/agents.js";
 import { openHire, openTeam, type TeamContext } from "./ui/team.js";
@@ -88,6 +88,9 @@ import { VR } from "./vr/xr.js";
 import { VrFlows } from "./vr/flows.js";
 import type { Idea } from "../shared/ideas.js";
 import { pickCharacter } from "./ui/charpick.js";
+import { openQuickStart, quickDraftArrived } from "./ui/quickstart.js";
+import { Rollout, staffFor } from "../shared/quickstart.js";
+import type { StandupDraft } from "../shared/standupDraft.js";
 import { esc, escapeModal, modalOpen } from "./ui/modal.js";
 import { GoalsWindow } from "./ui/goals.js";
 import { SessionPill, listenForRecap, openStartSession, showSessionSummary } from "./ui/session.js";
@@ -101,6 +104,7 @@ import { isIndoors } from "../shared/layout.js";
 import { ACHIEVEMENTS, EMPTY_PROGRESS, sessionLength, type Goal, type ProgressState } from "../shared/progress.js";
 import * as THREE from "three";
 import "./styles/main.css";
+import "./styles/office.css";
 
 const INTERACT_RADIUS = 1.9;
 const PRESENCE_INTERVAL = 1000 / 15;
@@ -214,7 +218,7 @@ const hud = new Hud(hudRoot, {
   onInbox: () => inbox.toggle(),
   onGoals: () => openGoals(),
   onFocus: () => openFocus(),
-  onProfile: () => openProfile(me(), progress),
+  onProfile: () => openProfile(me(), progress, changeLook),
   onStandup: () => openStandupNow(),
   onTravel: () => openTravel(),
   onLaptop: () => openLaptop(),
@@ -244,27 +248,73 @@ const assistant = new Assistant(hudRoot, {
 /** When you last pressed a key or clicked (Arnold only nudges after a quiet spell). */
 let lastActivity = performance.now();
 for (const ev of ["keydown", "pointerdown"]) window.addEventListener(ev, () => (lastActivity = performance.now()), { capture: true, passive: true });
-/**
- * ⚡ Quick start: three ready-made agents (a builder, a tester, a reviewer) at
- * the first free desks, then the stand-up — say what you want, and they're
- * on it. The fastest way from opening the office to agents at work.
- */
-function quickStart(): void {
-  const free = office.desks.filter((d) => !d.worker && !BAY_DESK_IDS.includes(d.id));
-  const taken = progress.team.map((c) => c.name);
-  const hired: string[] = [];
-  for (const id of ["builder", "tester", "reviewer"]) {
-    const desk = free.shift();
-    const role = ROLES.find((r) => r.id === id);
-    if (!desk || !role) break;
-    const agent = isInstalled(role.agent) ? role.agent : (AGENT_KINDS.find((k) => isInstalled(k)) ?? role.agent);
-    const c = roleCharacter(role, [...taken, ...hired], agent);
-    hired.push(c.name);
+/** The plan going out: each task to whoever's free first. */
+let rollout: Rollout | null = null;
+
+/** ✨ "What do you want done?" (Y): say it, look over the plan, and a team's on it. */
+function openAsk(first = false): void {
+  if (modalOpen() || reviewing()) return;
+  if (guestRole() === "visitor") return void hud.toast("You're visiting: ask the host to let you hand out work");
+  phone.close();
+  player.unlock();
+  openQuickStart({
+    first,
+    name: myName,
+    send: (m) => net.send(m),
+    start: (plan, agent) => {
+      assistant.markToured();
+      startPlan(plan, agent);
+    },
+    tour: () => assistant.startTour(() => openAsk()),
+    leave: () => {
+      if (!first) return;
+      assistant.markToured();
+      hud.toast("👋 Look around! When you're ready, press Y and say what you want done");
+    },
+    projects: () => {
+      openProjects(projectActions());
+      // Back to where you were once that's closed (another folder restarts the office on it).
+      const back = window.setInterval(() => {
+        if (modalOpen()) return;
+        window.clearInterval(back);
+        openAsk(first);
+      }, 300);
+    },
+  });
+}
+
+/** Start a plan: helpers in, the goal set, and its tasks out as each comes free. */
+function startPlan(plan: StandupDraft, agent: AgentKind): void {
+  const { wake, hire: desks } = staffFor(plan.goal.tasks.length, office.desks, progress.goals, office.presentations, BAY_DESK_IDS);
+  for (const deskId of wake) net.send({ t: "wake", deskId });
+  const taken = [...progress.team.map((c) => c.name), ...office.desks.flatMap((d) => d.worker?.identity?.name ?? [])];
+  // All-rounders for the work itself: any step can go to any of them (a reviewer, say, won't edit files).
+  const role = ROLES.find((r) => r.id === (plan.goal.kind === "research" ? "researcher" : "builder"))!;
+  for (const deskId of desks) {
+    const c = roleCharacter(role, taken, agent);
+    taken.push(c.name);
     net.send({ t: "characterSave", character: c });
-    net.send({ t: "hire", deskId: desk.id, agent: c.agent, characterId: c.id });
+    net.send({ t: "hire", deskId, agent: c.agent, characterId: c.id });
   }
-  hud.toast(hired.length ? `⚡ ${hired.join(", ")} are on their way to their desks — now say what you want done` : "No free desks for a quick start");
-  setTimeout(() => openStandupNow(), 1200);
+  rollout = new Rollout(plan.goal.title, new Set(progress.goals.map((g) => g.id)));
+  const { title, why, kind, tasks } = plan.goal;
+  // A session already on keeps its own goal; this one goes alongside it.
+  if (progress.session) net.send({ t: "goalCreate", title, why, tasks, kind });
+  else net.send({ t: "standup", goalId: null, newGoal: { title, why, tasks, kind }, tone: plan.tone, intention: plan.intention, minutes: plan.minutes, summary: plan.summary, eod: plan.eod, dispatch: false });
+  sound.levelUp();
+  confetti(90);
+}
+
+/** Hand out what can go now (after every change in the office or its goals). */
+function rollOut(): void {
+  if (!rollout) return;
+  const before = rollout.goalId;
+  const { moves, done } = rollout.next(progress.goals, office.desks, office.presentations, monitorActions.mayDirect);
+  const goalId = rollout.goalId;
+  if (goalId) for (const m of moves) net.send({ t: "taskAssign", goalId, ...m });
+  // It's in: show it move.
+  if (goalId && !before && !modalOpen()) openPipelineNow(goalId);
+  if (done) rollout = null;
 }
 
 /** A first visit: Arnold offers the tour before the first stand-up. */
@@ -411,7 +461,7 @@ const goals = new GoalsWindow({
     openFocus(goalId);
   },
 });
-const playerCard = new PlayerCard(hud.leftEl, () => openProfile(me(), progress));
+const playerCard = new PlayerCard(hud.leftEl, () => openProfile(me(), progress, changeLook));
 const sessionPill = new SessionPill(hudRoot, () => net.send({ t: "sessionStop" }));
 let progress: ProgressState = EMPTY_PROGRESS;
 
@@ -518,6 +568,7 @@ net.onMessage = (msg) => {
     case "office":
       office = msg.office;
       applyOffice();
+      rollOut();
       ideaBoard.refreshWorkers();
       break;
     case "ideas":
@@ -570,6 +621,7 @@ net.onMessage = (msg) => {
     case "progress": {
       const startedNow = !progress.session && msg.progress.session;
       progress = msg.progress;
+      rollOut();
       refreshInbox();
       world.setProgress(progress);
       monitorView?.refresh();
@@ -583,10 +635,12 @@ net.onMessage = (msg) => {
       if (welcomeDue) {
         welcomeDue = false;
         standupDue = false;
-        setTimeout(() => assistant.welcome(myName, () => openStandupNow(), office.desks.some((d) => d.worker) || guestRole() === "visitor" ? undefined : () => quickStart()), 600);
+        // Your own office, first time in: straight to what you want done. A guest, or an office already at work, gets Arnold's hello.
+        if (guestRole() || office.desks.some((d) => d.worker)) setTimeout(() => assistant.welcome(myName, () => openStandupNow()), 600);
+        else setTimeout(() => openAsk(true), 300);
       } else if (standupDue) {
         standupDue = false;
-        setTimeout(() => openStandupNow(), 500);
+        setTimeout(() => (office.desks.some((d) => d.worker) || guestRole() ? openStandupNow() : openAsk()), 500);
       }
       break;
     }
@@ -597,7 +651,7 @@ net.onMessage = (msg) => {
       showSessionSummary(msg.summary);
       break;
     case "standupDraft":
-      standupDraftArrived(msg.draft, msg.via);
+      if (!quickDraftArrived(msg.draft, msg.via)) standupDraftArrived(msg.draft, msg.via);
       break;
     case "said":
       if (msg.from === "agent") world.speak(msg.deskId, msg.text);
@@ -623,6 +677,9 @@ function refreshGame(): void {
 function doObjective(o: Objective): void {
   if (modalOpen()) return;
   switch (o.action) {
+    case "ask":
+      openAsk();
+      break;
     case "standup":
       openStandupNow();
       break;
@@ -964,6 +1021,7 @@ function openPipelineNow(goalId?: string): void {
     toast: (text) => hud.toast(text),
   }, goalId);
 }
+hud.addMenuItem({ act: "ask", icon: "✨", label: "Ask for something", key: "Y", title: "Say what you want done: you get a plan to look over, and a team on it", run: () => openAsk() });
 hud.addMenuItem({ act: "pipeline", icon: "🛰", label: "Pipeline", key: "J", title: "The goal end to end: where every task is, what's holding it up, and the button that moves it on (also in Mission control)", run: () => openPipelineNow() });
 
 /** At the planning table in Mission control. */
@@ -1510,7 +1568,7 @@ function pipTips(): Tip[] {
     }
   }
   if (!progress.goals.some((g) => !g.doneAt && !g.shippedAt) && !s) {
-    tips.push({ id: "no-goal", urgency: 1, text: "There's no goal yet. Every session starts with a stand-up — want to hold one?", action: { label: "☀️ Hold the stand-up", run: () => openStandupNow() } });
+    tips.push({ id: "no-goal", urgency: 1, text: "Nothing on the go. What do you want done?", action: { label: "✨ Tell the team", run: () => openAsk() } });
   }
   // The goal card already shows the next step: Arnold only brings it up if you've been idle a while.
   if (performance.now() - lastActivity > 90_000) {
@@ -2413,6 +2471,7 @@ window.addEventListener("keydown", (e) => {
   else if (key === "l") openLaptop();
   else if (key === "k") openMonitorNow();
   else if (key === "j") openPipelineNow();
+  else if (key === "y") openAsk();
   else if (key === "n") nextNeedsYou();
   else if (key === "i") inbox.toggle();
   else if (key === "p") phone.toggle();
@@ -2529,13 +2588,22 @@ world.loop(frame);
 // Compile every shader behind the loading screen (no hitch the first time a room
 // comes into view), then let the character picker show over the office.
 void world.precompile().finally(() => requestAnimationFrame(() => document.getElementById("loading")?.classList.add("done")));
-void pickCharacter(myName, myLook).then(({ name, look }) => {
+/** Who you are now: remembered, and what everyone sees. */
+function becomeMe(name: string, look: Look): void {
   myName = name;
   myLook = look;
   save("domain.name.v2", name);
   save("domain.look", look);
   world.setMe(name, look);
   refreshGame();
+  net.send({ t: "join", name, look });
+}
+/** From your profile: another name or look. */
+function changeLook(): void {
+  void pickCharacter(myName, myLook, true).then(({ name, look }) => becomeMe(name, look));
+}
+// The first time, say who you are; after that, straight in.
+void (myName ? Promise.resolve({ name: myName, look: myLook }) : pickCharacter(myName, myLook)).then(({ name, look }) => {
   joined = true;
   standupDue = true;
   welcomeDue = !assistant.toured;
@@ -2556,7 +2624,7 @@ void pickCharacter(myName, myLook).then(({ name, look }) => {
   } catch {
     /* no storage: no news */
   }
-  net.send({ t: "join", name, look });
+  becomeMe(name, look);
 });
 
 // A handle for poking at the office from the console (and screenshot scripts) in dev builds.

@@ -270,13 +270,13 @@ async function createWindow(): Promise<void> {
 
 /** What the window shows until the office answers: the same card as the page's own loading screen. */
 const WAITING_PAGE = `data:text/html;charset=utf-8,${encodeURIComponent(`<!doctype html><meta charset="utf-8"><title>domain</title>
-<style>html,body{margin:0;height:100%;font-family:Nunito,ui-rounded,"Segoe UI",system-ui,sans-serif;color:#1b1d2e}
-body{display:grid;place-items:center;background:linear-gradient(#bfe3ff,#fff1de)}
-.c{text-align:center}.l{font-size:64px;animation:b 1.4s ease-in-out infinite}h1{margin:6px 0 2px;font-size:40px;font-weight:900}
-p{margin:0 0 16px;font-weight:800;color:#6b6f86}.bar{width:220px;height:14px;margin:0 auto;border:3px solid #1b1d2e;border-radius:999px;background:#fff;overflow:hidden}
-.bar span{display:block;width:40%;height:100%;background:#ff8a5b;border-radius:999px;animation:s 1.1s ease-in-out infinite}
-@keyframes b{50%{transform:translateY(-8px)}}@keyframes s{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}</style>
-<div class="c"><div class="l">🏢</div><h1>domain</h1><p>Opening the office…</p><div class="bar"><span></span></div></div>`)}`;
+<style>html,body{margin:0;height:100%;font-family:"Segoe UI",system-ui,sans-serif;color:#26241f;background:#e9e2d5}
+body{display:grid;place-items:center}
+.c{text-align:center;padding:34px 46px 30px;background:#fbf8f1;border-top:5px solid #b8502f;box-shadow:0 8px 22px rgba(45,34,18,.2)}h1{margin:6px 0 2px;font-size:40px;font-weight:700}
+p{margin:0 0 16px;font-weight:500;color:#756e61}.bar{width:220px;height:5px;margin:0 auto;background:#ddd5c6;overflow:hidden}
+.bar span{display:block;width:40%;height:100%;background:#b8502f;animation:s 1.1s ease-in-out infinite}
+@keyframes s{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}</style>
+<div class="c"><h1>domain</h1><p>Opening the office…</p><div class="bar"><span></span></div></div>`)}`;
 
 /**
  * Load the office into the window — and never leave it blank. The waiting

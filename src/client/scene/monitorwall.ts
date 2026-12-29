@@ -1,3 +1,4 @@
+import { FONT } from "./toon.js";
 import type { Desk } from "../../shared/protocol.js";
 import { AGENT_LABELS, doingLabel } from "../../shared/protocol.js";
 import type { ProgressState } from "../../shared/progress.js";
@@ -33,7 +34,6 @@ export interface WallView {
   seated: boolean;
 }
 
-const FONT = "Nunito, ui-rounded, system-ui, sans-serif";
 
 /** How many columns a grid of n tiles gets. */
 export function wallColumns(n: number): number {
@@ -83,14 +83,14 @@ export function paintMonitorWall(canvas: HTMLCanvasElement, desks: Desk[], progr
 
   // The title strip: what this is, a live dot and the clock, the counts.
   const TOP = 64;
-  g.fillStyle = "#1e1f2e";
+  g.fillStyle = "#1f1e1b";
   g.fillRect(0, 0, W, TOP);
   g.textBaseline = "middle";
   g.textAlign = "left";
-  g.fillStyle = "#cdd6f4";
+  g.fillStyle = "#e6e0d3";
   g.font = `800 34px ${FONT}`;
   g.fillText("📺 Agent CCTV", 24, TOP / 2);
-  g.fillStyle = "#ef476f";
+  g.fillStyle = "#b23a2e";
   g.beginPath();
   g.arc(330, TOP / 2, 10, 0, Math.PI * 2);
   g.fill();
@@ -159,7 +159,7 @@ function tile(g: CanvasRenderingContext2D, d: Desk, x: number, y: number, tw: nu
   const color = STATUS_BULB[w.status];
   // A red frame round whoever needs you; a white one round the camera you've picked.
   if (w.status === "waiting" || picked) {
-    g.fillStyle = picked ? "#ffffff" : "#ef476f";
+    g.fillStyle = picked ? "#ffffff" : "#b23a2e";
     g.fillRect(x - 6, y - 6, tw + 12, th + 12);
   }
   const bar = small ? Math.max(22, Math.min(32, th * 0.2)) : Math.max(30, Math.min(56, th * 0.13));
@@ -186,7 +186,7 @@ function tile(g: CanvasRenderingContext2D, d: Desk, x: number, y: number, tw: nu
     const line = bar * 0.8;
     g.fillStyle = "#2a2b3d";
     g.fillRect(x, top, tw, line);
-    g.fillStyle = "#cdd6f4";
+    g.fillStyle = "#e6e0d3";
     g.textAlign = "left";
     g.font = `600 ${Math.round(line * 0.55)}px ${FONT}`;
     const task = currentTask(progress, d.id);

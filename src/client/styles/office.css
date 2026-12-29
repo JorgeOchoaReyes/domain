@@ -1,0 +1,120 @@
+/* The office's things: what each part of the UI is made of. Windows are
+   sheets on a clipboard, the project card's an index card, your card's an ID
+   badge, the goal's a sticky note, the worker list's a sign-in sheet, statuses
+   are rubber stamps and toasts are message slips. Loaded last. */
+
+body { font-variant-emoji: text; font-weight: 500; }
+h1, h2, h3, h4, .project-name, .pc-name, .gc-title, .svc-title, .zone-banner { font-family: var(--display); letter-spacing: -.01em; }
+::selection { background: #f0d97a; }
+
+/* Paper has a little tooth. */
+.panel, .modal:not(.term), .dock-pop, .toast { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .28 0 0 0 0 .18 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+/* --- buttons: flat card, pressed ink ------------------------------------------ */
+.btn { box-shadow: var(--shadow-sm); background: var(--card); }
+.btn:active { transform: translateY(1px); box-shadow: none; }
+.btn.primary, .btn.good, .btn.danger, .btn.on { border-color: transparent; }
+.btn.primary { box-shadow: 0 1px 2px rgba(90, 35, 15, .4), inset 0 1px 0 rgba(255, 255, 255, .16); }
+
+/* Section labels are printed on, like the headings of a form. */
+.side h3, .profile h4, .objective .ob-label, .ib-recent summary, .toast.ach small, .slide .kicker { font-family: var(--font-mono); font-weight: 500; letter-spacing: .06em; }
+
+/* A typewriter key. */
+.key { font-family: var(--font-mono); font-weight: 500; border: 1px solid #c9bfac; border-radius: 4px; background: linear-gradient(#fffefb, #efe8da); box-shadow: 0 2px 0 #c2b7a2; }
+
+/* --- rubber stamps ------------------------------------------------------------- */
+.pill { --stamp: #41606e; font: 500 10.5px/1.5 var(--font-mono); text-transform: uppercase; letter-spacing: .05em; padding: 1px 6px; border-radius: 3px; border: 1.5px solid currentColor; color: var(--stamp); }
+.side .pill { background: none !important; transform: rotate(-2.5deg); }
+
+/* --- the dock: folder tabs along the top edge ------------------------------------ */
+.topbar { top: 0; }
+.dock { gap: 3px; }
+.dock-btn { height: 46px; padding: 4px 14px 0; border-top: 0; border-radius: 0 0 7px 7px; background: #e9dcc0; box-shadow: var(--shadow-md); }
+.dock-btn:hover { background: #f1e6cd; }
+.dock-btn.on, .dock-btn[aria-expanded=true] { background: var(--paper); transform: none; height: 52px; box-shadow: var(--shadow-md); }
+.dock-btn:active { transform: none; }
+.dock-btn .dock-badge { top: auto; bottom: -8px; right: 6px; }
+.dock-dot { top: auto; bottom: -5px; right: 8px; }
+.dock-num { font-family: var(--font-mono); font-weight: 500; left: 6px; bottom: 4px; }
+.dock-badge { line-height: 20px; border-color: rgba(255, 255, 255, .5); }
+
+/* --- the project: an index card, ruled in red and blue ------------------------------ */
+.topbar .project { margin-top: 12px; border-radius: 3px; background-image: linear-gradient(transparent 33px, #cf8a7c 33px, #cf8a7c 34px, transparent 34px), repeating-linear-gradient(transparent 0 21px, rgba(90, 130, 150, .22) 21px 22px); background-position: 0 0, 0 34px; }
+
+/* --- you: an ID badge on a lanyard ---------------------------------------------------- */
+.topbar .player-card { margin-top: 12px; padding-top: 14px; position: relative; border-radius: 8px; }
+.topbar .player-card::before { content: ""; position: absolute; top: 5px; left: 50%; width: 30px; height: 5px; margin-left: -15px; border-radius: 3px; background: rgba(38, 36, 31, .55); box-shadow: inset 0 1px 1px rgba(0, 0, 0, .5); }
+.topbar .player-card::after { content: ""; position: absolute; bottom: calc(100% - 9px); left: 50%; width: 14px; height: 40px; margin-left: -7px; background: linear-gradient(90deg, #3f5c4c, #4c6b59 40%, #3f5c4c); clip-path: polygon(0 0, 100% 0, 78% 100%, 22% 100%); }
+.lv { border-radius: 4px; background: var(--accent); border: 0; box-shadow: none; font-family: var(--display); }
+.levelup .lv-ring { border-radius: 8px; border: 0; background: var(--accent); font-family: var(--display); }
+
+/* Progress is a ruled bar. */
+.bar, .objective .ob-bar { border-radius: 2px; background: #ebe3d3; height: 7px; border: 0; box-shadow: inset 0 0 0 1px var(--edge); }
+.bar.big { height: 12px; }
+.bar > span, .objective .ob-bar > span { border-radius: 2px; background: var(--good); }
+.bar.xp > span { background: var(--accent); }
+
+/* --- the goal: a sticky note ------------------------------------------------------------- */
+.objective { background: linear-gradient(174deg, #f6e08a, #f2d671 85%, #e9ca5e); border: 0; border-radius: 1px 1px 14px 1px; box-shadow: 0 1px 1px rgba(80, 60, 10, .3), 0 10px 14px -6px rgba(80, 60, 10, .4); }
+.objective:hover { background: linear-gradient(174deg, #f8e698, #f4da7a 85%, #ecd068); }
+.objective .ob-title { font: 700 23px/1.1 var(--hand); }
+.objective .ob-title.muted, .objective .ob-kicker, .objective .ob-count, .objective .ob-sep { color: #6f5c1d; }
+.objective .ob-label { color: #8c4a22; }
+.objective .ob-next { border-top: 1px dashed rgba(110, 85, 20, .45); }
+.objective .ob-stage { border-radius: 3px; background: rgba(255, 255, 255, .45); color: #6f5c1d; }
+.objective .ob-stage.done { background: rgba(63, 122, 87, .2); color: #2f5d42; }
+.objective .ob-stage.now { background: var(--ink); color: #f9ecb8; box-shadow: none; }
+.objective .ob-bar { background: rgba(255, 255, 255, .5); }
+
+/* --- the workers: a sign-in sheet ----------------------------------------------------------- */
+.side section { border-radius: 2px; padding: 12px 12px 10px; }
+.side .workers li, .side section.workers li { border-radius: 0; border-bottom: 1px solid rgba(90, 130, 150, .28); padding: 6px 4px; }
+.side .workers li:last-child { border-bottom: 0; }
+.side h3 { padding-bottom: 6px; border-bottom: 2px solid var(--ink); }
+.workers li.needs-you-row { border: 0; box-shadow: inset 3px 0 0 var(--bad); }
+.dot, .conn-dot { border: 0; }
+
+/* --- message slips, and the plate that says what E does ---------------------------------------- */
+.toast { border-left: 4px solid var(--good); border-radius: 2px; text-align: left; }
+.toast.warn { border-left-color: var(--warn); }
+.toast.error { border-left-color: var(--bad); }
+.toast.ach { background-color: var(--warn-tint); border-left-color: var(--accent); }
+.hint { background: rgba(31, 30, 27, .94); border: 0; border-radius: 6px; box-shadow: var(--shadow); font-weight: 500; }
+.hint .title { font-weight: 600; color: #f0cf7e; }
+.hint .cost { color: #b9cdd0; }
+.zone-banner { -webkit-text-stroke: 0; text-shadow: 0 1px 2px rgba(0, 0, 0, .55), 0 2px 18px rgba(0, 0, 0, .45); color: #fff; }
+.minimap { padding: 5px; border-radius: 3px; }
+.minimap canvas { border-radius: 1px; filter: sepia(.35) saturate(.65); }
+
+/* --- windows: a sheet on a clipboard -------------------------------------------------------------- */
+.backdrop { background: rgba(34, 28, 20, .5); }
+.modal { border: 0; border-radius: 4px; overflow: visible; box-shadow: 0 0 0 11px #8d6540, 0 0 0 12px #6e4c2e, 0 2px 4px 11px rgba(0, 0, 0, .3), 0 28px 60px rgba(20, 12, 4, .5); margin: 26px 12px 12px; max-height: calc(100vh - 74px); }
+.modal::before { content: ""; position: absolute; z-index: 3; top: -26px; left: 50%; width: 148px; height: 30px; margin-left: -74px; border-radius: 9px 9px 4px 4px; background: linear-gradient(#e3e1db, #a9a69e 45%, #cbc8c0 55%, #8d8a82); box-shadow: 0 2px 4px rgba(0, 0, 0, .4), inset 0 1px 0 rgba(255, 255, 255, .7); pointer-events: none; }
+.modal::after { content: ""; position: absolute; z-index: 4; top: -19px; left: 50%; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: #6e4c2e; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6); pointer-events: none; }
+.modal header { background: none; border-bottom: 2px solid var(--ink); margin: 0 18px; padding: 16px 0 10px; }
+.modal header h2 { font-size: 22px; font-weight: 700; }
+.modal .body { padding: 16px 18px; }
+.modal footer { background: none; border-top: 1px solid var(--hairline); margin: 0 18px; padding: 12px 0; }
+.modal.review-modal header { background: none; }
+.modal:is(.term, .monitor, .mylaptop, .arcade-modal) { border-radius: 6px; overflow: hidden; margin: 0; max-height: calc(100vh - 32px); box-shadow: 0 0 0 10px #2b2a27, 0 0 0 11px #47443d, 0 28px 60px rgba(0, 0, 0, .55); }
+.modal:is(.term, .monitor, .mylaptop, .arcade-modal)::before, .modal:is(.term, .monitor, .mylaptop, .arcade-modal)::after { display: none; }
+.modal:is(.term, .monitor, .mylaptop, .arcade-modal) header, .modal:is(.term, .monitor, .mylaptop, .arcade-modal) footer { margin: 0; padding: 9px 14px; }
+.modal textarea, .modal input[type=text] { background: #fffefa; border-radius: 3px; }
+.modal textarea:focus, .modal input[type=text]:focus { box-shadow: 0 0 0 3px var(--accent-tint); }
+.close { border: 0; box-shadow: none; background: none; }
+.modal:is(.term, .monitor) header, .modal:is(.term, .monitor) .close { color: var(--night-text); }
+.modal:is(.term, .monitor) .close:hover { background: var(--night-3); }
+.goal-list { border-right: 1px solid var(--hairline); }
+
+/* Popovers hang from their tab. */
+.dock-pop { border-radius: 3px; }
+.ib-head { background: none; border-bottom: 2px solid var(--ink); }
+.ib-item { border-radius: 2px; }
+
+/* --- opening the office ----------------------------------------------------------------------------- */
+html, body { background: #e9e2d5; }
+#loading { background: #e9e2d5; }
+.load-card { padding: 34px 46px 30px; background: var(--paper); box-shadow: var(--shadow); border-radius: 3px; border-top: 5px solid var(--accent); }
+.load-card h1 { font-weight: 700; }
+.load-logo { animation: none; font-size: 46px; }
+.load-bar { height: 5px; border: 0; background: var(--hairline); }

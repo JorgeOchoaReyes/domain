@@ -2,33 +2,33 @@
 .modal.pipeline-modal { width: min(1180px, calc(100vw - 24px)); }
 .pl { display: flex; flex-direction: column; gap: 12px; }
 .pl-top { display: flex; align-items: center; gap: 12px; }
-.pl-top h3 { margin: 0; font-size: 20px; font-weight: 900; overflow-wrap: anywhere; }
-.pl-pick { font: inherit; font-size: 17px; font-weight: 900; color: var(--ink); max-width: 50%; padding: 6px 10px; border: var(--line); border-radius: var(--r-md); background: #fff; }
+.pl-top h3 { margin: 0; font-size: 20px; font-weight: 700; overflow-wrap: anywhere; }
+.pl-pick { font: inherit; font-size: 17px; font-weight: 700; color: var(--ink); max-width: 50%; padding: 6px 10px; border: var(--line); border-radius: var(--r-md); background: #fff; }
 .pl-bar { flex: 1; min-width: 80px; height: 18px; border: var(--line); border-radius: var(--r-pill); background: #fff; overflow: hidden; }
 .pl-bar span { display: block; height: 100%; background: var(--good); transition: width .4s ease; }
-.pl-pct { font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; }
-.pl-next { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 14px; border: var(--line); border-radius: var(--r-lg); background: var(--warn-tint); box-shadow: var(--shadow-md); font-weight: 900; font-size: 16px; }
+.pl-pct { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pl-next { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 14px; border: var(--line); border-radius: var(--r-lg); background: var(--warn-tint); box-shadow: var(--shadow-md); font-weight: 700; font-size: 16px; }
 .pl-next.calm { background: var(--good-tint); }
 .pl-next > div { display: flex; gap: 8px; }
 .pl-lanes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .pl-lane { display: flex; flex-direction: column; min-width: 0; border: var(--line); border-radius: var(--r-lg); background: var(--paper-2); overflow: hidden; }
-.pl-lane h4 { margin: 0; padding: 7px 10px; background: var(--lane); border-bottom: var(--line); font-size: 14px; font-weight: 900; display: flex; justify-content: space-between; gap: 6px; }
+.pl-lane h4 { margin: 0; padding: 7px 10px; background: var(--lane); border-bottom: var(--line); font-size: 14px; font-weight: 700; display: flex; justify-content: space-between; gap: 6px; }
 .pl-lane h4 em { font-style: normal; font-variant-numeric: tabular-nums; }
 .pl-cards { list-style: none; margin: 0; padding: 8px; display: flex; flex-direction: column; gap: 8px; min-height: 200px; max-height: min(52vh, 480px); overflow-y: auto; }
 .pl-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 10px; border: var(--line-thin); border-radius: var(--r-md); background: #fff; font-size: 14px; }
-.pl-card b { font-weight: 900; line-height: 1.25; overflow-wrap: anywhere; }
+.pl-card b { font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .pl-card.blocked { background: var(--warn-tint); }
-.pl-meta { font-size: 12px; font-weight: 800; }
-.pl-note { font-size: 12px; font-weight: 700; color: var(--muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.pl-card.blocked .pl-note { color: #7a4d00; }
+.pl-meta { font-size: 12px; font-weight: 600; }
+.pl-note { font-size: 12px; font-weight: 500; color: var(--muted); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.pl-card.blocked .pl-note { color: #5c4114; }
 .pl-card .btn { margin-top: 2px; }
-.pl-empty { text-align: center; color: var(--muted); font-weight: 800; padding: 14px 0; }
-.pl-foot { margin: 0; font-size: 13px; font-weight: 700; color: var(--muted); }
+.pl-empty { text-align: center; color: var(--muted); font-weight: 600; padding: 14px 0; }
+.pl-foot { margin: 0; font-size: 13px; font-weight: 500; color: var(--muted); }
 .pl-foot .btn { margin-right: 6px; }
 .pl-none { text-align: center; padding: 30px 10px; }
 .pl-none span { font-size: 52px; }
-.pl-none h3 { margin: 6px 0; font-size: 20px; font-weight: 900; }
-.pl-none p { color: var(--muted); font-weight: 700; }
+.pl-none h3 { margin: 6px 0; font-size: 20px; font-weight: 700; }
+.pl-none p { color: var(--muted); font-weight: 500; }
 /* Narrow: the lanes stack, each as tall as its cards. */
 @media (max-width: 820px) {
   .pl-lanes { grid-template-columns: 1fr; }

@@ -143,8 +143,24 @@ await cmd("Page.navigate", { url: `http://localhost:${PAGE_PORT}/` });
 await until(() => !!window.domain, 30000, 500);
 await sleep(2000);
 await ev(() => [...document.querySelectorAll("button")].find((b) => /Enter the office/.test(b.textContent ?? ""))?.click());
-await sleep(2500);
+// --- 00. A first visit: "What do you want done?" -> a plan (started for real in step 12) --------------
+const typeAsk = async (text) => {
+  // (Select what's there: words you left unfinished are kept.)
+  await ev(() => { const a = document.querySelector(".quick-modal .qs-ask"); a.focus(); a.select(); });
+  await cmd("Input.insertText", { text });
+  await sleep(200);
+  await cmd("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await cmd("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  return until(() => { const s = [...document.querySelectorAll(".qs-steps input")].map((i) => i.value); return s.length ? s : null; }, 20000, 250);
+};
+const hello = await until(() => document.querySelector(".quick-modal .qs-setup .qs-row") && { title: document.querySelector(".quick-modal h2").textContent, ok: document.querySelectorAll(".qs-row.ok").length, next: document.querySelector(".qs-next").disabled }, 10000, 250);
+check("first visit: it asks what you want done, with the setup checked for you", !!hello && /Welcome/.test(hello.title) && hello.ok === 2 && hello.next, JSON.stringify(hello));
+const firstPlan = await typeAsk("Add a dark mode, and fix the login button on phones");
+check("say it, press Enter: a plan in steps to look over", firstPlan?.length === 2, JSON.stringify(firstPlan));
+await shot("00-first-plan.png");
+await sleep(500);
 await closeAll();
+check("closing it starts nothing: no goal, nobody hired", !!(await ev(() => window.domain.progress().goals.length === 0 && window.domain.office().desks.every((d) => !d.worker))));
 
 // --- 0a. The dock: a few clear buttons, the rest under More ---------------------------
 const dock = await ev(() => [...document.querySelectorAll(".dock > .btn, .dock-more-wrap > .btn")].map((b) => b.dataset.act));
@@ -577,6 +593,20 @@ if (localOnes) {
   await shot("11-local-models.png");
   await closeAll();
 } else results.push("SKIP  local models: none running on this computer");
+
+// --- 12. Ask for something (Y): a plan, Start, and it's handed out by itself -----------------------------
+await closeAll();
+await ev(() => window.domain.player.unlock?.());
+await key("y");
+await until(() => !!document.querySelector(".quick-modal .qs-ask"), 5000, 250);
+const plan = await typeAsk("Write a haiku about ducks, and draw a small duck in text");
+await ev(() => (window.__goals = window.domain.progress().goals.map((g) => g.id)));
+await ev(() => document.querySelector('.quick-modal [data-do="start"]')?.click());
+const out = await until(() => { const g = window.domain.progress().goals.find((x) => !window.__goals.includes(x.id)); return g && g.tasks.length && g.tasks.every((t) => t.status !== "todo") ? g.tasks.map((t) => `${t.title} → ${t.deskId}`) : null; }, 60000, 500);
+check("Y → Enter → Start: every step is with someone, no more clicks", plan?.length === 2 && out?.length === 2, JSON.stringify(out ?? plan));
+check("and the pipeline opens on it", !!(await ev(() => !!document.querySelector(".pipeline-modal"))));
+await shot("12-ask-pipeline.png");
+await closeAll();
 
 console.log(results.join("\n"));
 const failed = results.filter((r) => r.startsWith("FAIL")).length;

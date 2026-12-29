@@ -71,6 +71,8 @@ export function isGithubProject(): boolean {
 export function ingestProjects(msg: ServerMessage): void {
   switch (msg.t) {
     case "project":
+      // Back up on the folder we were switching to (in a browser): start afresh on it.
+      if (switchingTo && msg.info.path === switchingTo) return location.reload();
       projectState.info = msg.info;
       projectState.recent = msg.recent;
       if (msg.account) projectState.account = msg.account;
@@ -102,6 +104,7 @@ export function ingestProjects(msg: ServerMessage): void {
       projectState.guest = true;
       break;
     case "projectSwitching":
+      switchingTo = msg.path;
       showSwitching(msg.name, msg.path);
       return;
     default:
@@ -578,6 +581,9 @@ function create(): void {
 }
 
 /** The office is restarting on another project: a calm full-screen card while it does. */
+/** The folder the office is restarting on, if it is. */
+let switchingTo = "";
+
 function showSwitching(name: string, path: string): void {
   if (document.querySelector(".pj-switching")) return;
   const el = document.createElement("div");
