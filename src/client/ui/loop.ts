@@ -105,6 +105,8 @@ export interface LoopHandlers {
   openHuddle?(goal: Goal): void;
   /** Watch a goal's demo (the screenshot or captured run). */
   openDemo?(goal: Goal): void;
+  /** See the goal end to end: every task's lane and what's holding it up. */
+  openPipeline?(goal: Goal): void;
 }
 
 export interface LoopButton {
@@ -405,4 +407,5 @@ export function renderLoop(el: HTMLElement, goal: Goal, desks: Desk[], goals: Go
   const actions = el.querySelector<HTMLElement>(".loop-actions")!;
   if (v.main) actions.appendChild(buttonEl(v.main, true));
   for (const b of v.more) actions.appendChild(buttonEl(b, false));
+  if (h.openPipeline && goal.tasks.length) actions.appendChild(buttonEl({ label: "🛰 Pipeline", style: "plain", run: () => h.openPipeline!(goal) }, false));
 }

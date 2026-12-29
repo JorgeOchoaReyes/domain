@@ -1,4 +1,8 @@
 import { buildUpstairs, type Upstairs } from "./upstairs.js";
+import { buildWestWing, type WestWing } from "./westwing.js";
+import { contactShadows } from "./contact.js";
+import { Sky } from "./sky.js";
+import { LANES, buildPipeline, currentGoal, type Pipeline } from "../../shared/pipeline.js";
 import { buildParkland, type Parkland } from "./parkland.js";
 import { UPSTAIRS, UP_HEIGHT, BREAK_SPOTS, waitSpot, TEAM_FLOOR, TEAM_DESK_IDS, floorOf, type WalkPt } from "../../shared/layout.js";
 import { huddleSpot } from "../../shared/huddle.js";
@@ -22,6 +26,8 @@ import {
   REVIEW_SPOT,
   MONITOR_WALL,
   WALL_HEIGHT,
+  WEST,
+  WEST_SPLIT_Z,
   WORLD_BOUNDS,
   cameraOccluders,
   isIndoors,
@@ -50,6 +56,7 @@ import { Hand } from "./hand.js";
 import {
   paintBlankBoard,
   paintGoalsBoard,
+  paintPipelineBoard,
   paintIdeaBoard,
   paintLineBoard,
   paintSlide,
@@ -106,6 +113,9 @@ export class World {
   private office: Office;
   private rooms: Rooms;
   readonly gameRoom: GameRoom;
+  /** Mission control and the atrium, off the work floor's west wall. */
+  private west: WestWing;
+  private sky = new Sky();
   readonly hoops: Hoops;
   readonly ball: SoccerBall;
   private colliders: Collider[];
@@ -221,6 +231,9 @@ export class World {
     this.scene.add(this.rooms.group);
     this.gameRoom = buildGameRoom();
     this.scene.add(this.gameRoom.group);
+    this.west = buildWestWing();
+    this.scene.add(this.west.group);
+    this.scene.add(this.sky.mesh);
     this.hoops = new Hoops(this.scene);
     this.ball = new SoccerBall(this.scene);
     this.upstairs = buildUpstairs();
@@ -260,8 +273,8 @@ export class World {
     const street = buildCars();
     this.cars = street.cars;
     // The cars' footprints move with them (they're kept up to date in place).
-    this.colliders = [...this.office.colliders, ...this.rooms.colliders, ...this.gameRoom.colliders, ...this.upstairs.colliders, ...this.teamFloor.colliders, ...this.moreTeamFloors.flatMap((f) => f.colliders), ...this.park.colliders, ...this.props.colliders, ...street.colliders];
-    this.collectOccludable([this.office.group, this.rooms.group, this.gameRoom.group, this.teamFloor.group, ...this.moreTeamFloors.map((f) => f.group)]);
+    this.colliders = [...this.office.colliders, ...this.rooms.colliders, ...this.west.colliders, ...this.west.glass, ...this.gameRoom.colliders, ...this.upstairs.colliders, ...this.teamFloor.colliders, ...this.moreTeamFloors.flatMap((f) => f.colliders), ...this.park.colliders, ...this.props.colliders, ...street.colliders];
+    this.collectOccludable([this.office.group, this.rooms.group, this.west.group, this.gameRoom.group, this.teamFloor.group, ...this.moreTeamFloors.map((f) => f.group)]);
     // Lights in rooms that get hidden (the game room's neon, the pinball's flash) live in the
     // scene itself and are only dimmed while their room is hidden: three.js builds its shaders
     // for an exact number of lights, so a light coming and going recompiled every material on
@@ -280,8 +293,19 @@ export class World {
     // Static furniture is drawn merged, one mesh per material and patch of floor (see
     // mergeStatic): far fewer draw calls in the scene, the outlines and the shadows. What
     // the builders handed back for us to drive (anchors, boards, the gong…) stays as it is.
-    const mergeRoots = [this.office.group, this.rooms.group, ...Object.values(this.rooms.areas), this.gameRoom.group, this.upstairs.group, this.teamFloor.group, ...this.moreTeamFloors.map((f) => f.group), this.park.group, this.extras.grounds, this.extras.upstairs, this.pool.group];
-    mergeStatic(mergeRoots, pinsOf([this.office, this.rooms, this.gameRoom, this.upstairs, this.teamFloor, ...this.moreTeamFloors, this.park, this.extras, this.pool], mergeRoots));
+    const mergeRoots = [this.office.group, this.rooms.group, ...Object.values(this.rooms.areas), this.west.mission, this.west.atrium, this.gameRoom.group, this.upstairs.group, this.teamFloor.group, ...this.moreTeamFloors.map((f) => f.group), this.park.group, this.extras.grounds, this.extras.upstairs, this.pool.group];
+    mergeStatic(mergeRoots, pinsOf([this.office, this.rooms, this.west, this.gameRoom, this.upstairs, this.teamFloor, ...this.moreTeamFloors, this.park, this.extras, this.pool], mergeRoots));
+    // Soft shadows where furniture meets the floor: one mesh for each group that's shown and hidden together.
+    const still = [...this.office.colliders, ...this.rooms.colliders, ...this.gameRoom.colliders, ...this.upstairs.colliders, ...this.teamFloor.colliders, ...this.moreTeamFloors.flatMap((f) => f.colliders), ...this.props.colliders];
+    const under = (group: THREE.Object3D, own: Collider[]) => own.length && group.add(contactShadows(own));
+    const mid = (b: Collider) => ({ x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2 });
+    const onFloor = (n: number) => still.filter((b) => floorOf(mid(b).x) === n);
+    const ground = onFloor(1);
+    under(this.office.group, ground.filter((b) => isIndoors(mid(b).x, mid(b).z)));
+    under(this.rooms.areas.grounds, ground.filter((b) => !isIndoors(mid(b).x, mid(b).z)));
+    under(this.west.group, this.west.colliders);
+    under(this.upstairs.group, onFloor(2));
+    [this.teamFloor, ...this.moreTeamFloors].forEach((f, i) => under(f.group, onFloor(i + 3)));
     // The cars go in after: they move, so the see-through pass (fixed boxes) must never hide bits of them — their roofs vanished as you got in.
     this.rooms.areas.grounds.add(street.group);
     // Props' models load after this: each joins the camera's see-through pass as it arrives.
@@ -352,7 +376,7 @@ export class World {
     if (minute === this.lastSkyMinute) return;
     this.lastSkyMinute = minute;
     const h = minute / 60;
-    const DAY = new THREE.Color("#bfe3ff");
+    const DAY = new THREE.Color("#cbe8fb");
     const DUSK = new THREE.Color("#ffb38a");
     const NIGHT = new THREE.Color("#1c2547");
     // 0 = night, 1 = day, with dawn 5–7 and dusk 17–20 in between.
@@ -363,6 +387,7 @@ export class World {
     this.scene.fog?.color.copy(sky);
     this.sun.color.set(light > 0.2 ? "#fff1d6" : "#b8c8ff").lerp(new THREE.Color("#ffb070"), warm * 0.5);
     this.daylight = light;
+    this.sky.setHour(h, sky, light, warm);
   }
 
   /**
@@ -481,6 +506,18 @@ export class World {
   /** A task shipped: the gong swings. */
   ringGong(): void {
     this.gongT = 2.5;
+  }
+
+  /** The goal shipped: Mission control's rocket flies. */
+  launch(): void {
+    this.west.launch();
+  }
+
+  /** The goal in play, end to end (null with no goals); worked out again when the office or its goals change. */
+  private pipeline(): Pipeline | null {
+    const p = this.progress;
+    const goal = p && currentGoal(p.goals, p.session?.goalId);
+    return goal ? buildPipeline(goal, this.desks, p.goals, this.line) : null;
   }
 
   /** Who's presenting in your office (they walk to the podium), and the slide up. */
@@ -878,6 +915,8 @@ export class World {
       this.syncWorkers(this.desks, this.line);
     }
     this.upstairs.update(dt);
+    if (this.west.group.visible) this.west.update(dt, now);
+    this.sky.update(now, this.camera.getWorldPosition(this.camAt));
     this.park.update(dt, now);
     this.events.hoop = this.hoops.update(dt);
     this.updateSky();
@@ -992,6 +1031,8 @@ export class World {
     if (this.boardsDirty) {
       this.boardsDirty = false;
       this.markBoards();
+      const line = this.pipeline();
+      this.west.setPipeline(line?.progress ?? 0, LANES.map((l) => line?.lanes[l.id].length ?? 0));
     }
     this.paintABoard(now);
   }
@@ -1042,6 +1083,15 @@ export class World {
           const goalTitle = s?.goalId ? (this.progress!.goals.find((g) => g.id === s.goalId)?.title ?? null) : null;
           paintTv(this.office.tv.canvas, this.line, current(), s, goalTitle);
         },
+      },
+      {
+        name: "pipeline",
+        tex: this.west.wall.texture,
+        visible: () => this.west.group.visible && ["mission", "atrium", "floor"].includes(here()),
+        // The minutes on its cards tick over.
+        key: () => `${goalsKey()}|${desksKey()}|${JSON.stringify(this.line)}|${Math.floor(Date.now() / 60_000)}`,
+        paint: () => paintPipelineBoard(this.west.wall.canvas, this.pipeline(), this.desks),
+        every: 1000,
       },
       { name: "slide", tex: this.office.screen.texture, visible: onFloor, key: () => `${JSON.stringify(current())}|${this.slide}|${this.line.length}`, paint: () => paintSlide(this.office.screen.canvas, current(), this.slide, this.line.length) },
       { name: "gameWorkers", tex: gm.workers.texture, visible: inGameRoom, key: desksKey, paint: () => paintWorkersBoard(gm.workers.canvas, this.desks) },
@@ -1319,7 +1369,13 @@ export class World {
     const rp = roomAt(p.x, p.z).id;
     const rc = roomAt(c.x, c.z).id;
     const outside = rp === "outside" && rc === "outside";
-    const seeGrounds = [rp, rc].some((r) => r === "outside" || r === "lobby" || r === "hall");
+    const inWing = [rp, rc].some((r) => r === "mission" || r === "atrium");
+    // From the work floor, the wing's doors and windows — and the lawn through its glass — show only when you look west.
+    const e = this.camera.matrixWorld.elements;
+    const west = (rp === "floor" || rc === "floor") && -e[8] < 0.62;
+    const seeGrounds = west || [rp, rc].some((r) => r === "outside" || r === "lobby" || r === "hall" || r === "mission" || r === "atrium");
+    // Right outside the atrium, you can see through it onto the work floor (from further off, a stand-in does: see `shut`).
+    const byGlass = outside && p.x < WEST.maxX && p.x > WEST.minX - 7 && p.z > WEST_SPLIT_Z && p.z < WEST.maxZ + 7;
     const a = this.rooms.areas;
     // Upstairs, floor 2 is all there is (the city's painted outside its windows).
     // Upstairs, only that floor is there (the city's painted outside its windows).
@@ -1329,17 +1385,21 @@ export class World {
     this.teamFloor.group.visible = floor === 3;
     this.moreTeamFloors.forEach((f, i) => (f.group.visible = floor === i + 4));
     this.rooms.group.visible = !up;
-    this.park.group.visible = !up && seeGrounds;
-    this.extras.grounds.visible = !up && seeGrounds;
+    // (The track and the pond are round the back: out of sight from the desks.)
+    const roam = seeGrounds && !(west && rp === "floor" && rc === "floor");
+    this.park.group.visible = !up && roam;
+    this.extras.grounds.visible = !up && roam;
     this.extras.upstairs.visible = floor === 2;
-    this.office.group.visible = !outside && !up;
+    this.west.group.visible = !up && (outside || inWing || west);
+    this.office.group.visible = (!outside || byGlass) && !up;
     this.gameRoom.group.visible = !outside && !up;
-    this.props.group.visible = !outside && !up;
+    this.west.shut.visible = !this.office.group.visible;
+    this.props.group.visible = (!outside || byGlass) && !up;
     a.kitchen.visible = !outside;
     a.standup.visible = !outside;
     a.grounds.visible = seeGrounds;
     // Workers you can see: the ones on your floor.
-    for (const w of this.workers.values()) w.bot.root.visible = floorOf(w.pos.x) === floor && (floor !== 1 || !outside);
+    for (const w of this.workers.values()) w.bot.root.visible = floorOf(w.pos.x) === floor && (floor !== 1 || !outside || byGlass);
   }
 
   /** Small static things (lamps, signs, plants, furniture) that may be hidden when in the way. */

@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { DESK_SIZE, TEAM_AISLE_Z, TEAM_ELEVATOR, TEAM_FLOOR_STEP, UP_HEIGHT, WALL_T, teamFloorRect, teamPods, type Box3D } from "../../shared/layout.js";
-import { PALETTE, pendantAt, plant, type Collider } from "./office.js";
+import type { Collider } from "./office.js";
+import { PALETTE, pendantAt, plant, sofa } from "./furniture.js";
 import { box, mesh, noOutline, textPlane, toon } from "./toon.js";
-import { skyline, sofa } from "./upstairs.js";
+import { skyline } from "./upstairs.js";
 
 /**
  * Floor 3, the team floor, up the elevator: four pods of four desks — room

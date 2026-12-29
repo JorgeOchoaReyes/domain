@@ -10,16 +10,59 @@ const FONT = 'Nunito, ui-rounded, "Segoe UI", system-ui, sans-serif';
 
 let gradient: THREE.DataTexture | null = null;
 
-/** Three-step ramp that gives MeshToonMaterial its flat banding. */
-function gradientMap(): THREE.DataTexture {
+/** Three tones with a short soft step between them: still a cartoon, without the jagged edge where light turns to shade. */
+export function gradientMap(): THREE.DataTexture {
   if (gradient) return gradient;
-  const data = new Uint8Array([90, 90, 90, 255, 185, 185, 185, 255, 255, 255, 255, 255]);
-  gradient = new THREE.DataTexture(data, 3, 1, THREE.RGBAFormat);
-  gradient.minFilter = THREE.NearestFilter;
-  gradient.magFilter = THREE.NearestFilter;
+  const N = 128;
+  const data = new Uint8Array(N * 4);
+  const step = (x: number, at: number, w: number) => THREE.MathUtils.smoothstep(x, at - w, at + w);
+  for (let i = 0; i < N; i++) {
+    const x = (i + 0.5) / N;
+    const v = Math.round(98 + 82 * step(x, 0.36, 0.035) + 75 * step(x, 0.68, 0.045));
+    data.set([v, v, v, 255], i * 4);
+  }
+  gradient = new THREE.DataTexture(data, N, 1, THREE.RGBAFormat);
+  gradient.minFilter = THREE.LinearFilter;
+  gradient.magFilter = THREE.LinearFilter;
   gradient.needsUpdate = true;
   return gradient;
 }
+
+/**
+ * Two touches every toon material gets, added to three's own toon shader
+ * (before anything compiles it): things darken a little toward the floor
+ * they stand on, so they sit in the room rather than float over it; and
+ * edges and curves that face up catch a thin highlight — it's what makes a
+ * bevel read as one. A few instructions a pixel, no extra passes or lights.
+ */
+function groundAndHighlight(): void {
+  const lib = THREE.ShaderLib.toon;
+  if (lib.vertexShader.includes("vToonY")) return;
+  lib.vertexShader = lib.vertexShader
+    .replace("void main() {", "varying float vToonY;\nvoid main() {")
+    .replace(
+      "#include <project_vertex>",
+      `#include <project_vertex>
+      vec4 toonAt = vec4( transformed, 1.0 );
+      #ifdef USE_INSTANCING
+        toonAt = instanceMatrix * toonAt;
+      #endif
+      vToonY = ( modelMatrix * toonAt ).y;`,
+    );
+  lib.fragmentShader = lib.fragmentShader
+    .replace("void main() {", "varying float vToonY;\nvoid main() {")
+    .replace(
+      "#include <opaque_fragment>",
+      `float toonUp = dot( normal, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );
+      float toonSide = 1.0 - smoothstep( 0.55, 0.95, toonUp );
+      outgoingLight *= 1.0 - 0.2 * toonSide * ( 1.0 - smoothstep( 0.0, 0.75, vToonY ) );
+      float toonRim = pow( 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), 2.5 );
+      toonRim *= smoothstep( 0.08, 0.5, toonUp ) * ( 1.0 - smoothstep( 0.9, 0.99, toonUp ) );
+      outgoingLight += toonRim * 0.35 * ( outgoingLight + 0.12 );
+      #include <opaque_fragment>`,
+    );
+}
+groundAndHighlight();
 
 const cache = new Map<string, THREE.MeshToonMaterial>();
 
@@ -36,6 +79,8 @@ export function toon(
     m.transparent = true;
     m.opacity = opts.opacity!;
   }
+  // Shared, so nobody recolors it: mergeStatic may paint its color into the vertices.
+  m.userData.palette = true;
   cache.set(key, m);
   return m;
 }
@@ -64,26 +109,93 @@ export function box(w: number, h: number, d: number): THREE.BoxGeometry {
   return new THREE.BoxGeometry(w, h, d);
 }
 
-/** A cheap rounded box: an extruded rounded rectangle, centered. */
+const rounded = new Map<string, THREE.BufferGeometry>();
+
+/**
+ * A rounded box, centered: rounded corners seen from above, and its top and
+ * bottom edges bevelled too, shaded smooth round the bends and crisp on the
+ * flats. Thin things (rugs, tabletops) get a bevel to match their thickness.
+ * Made once per size: the office uses the same few dozen over and over.
+ */
 export function roundedBox(w: number, h: number, d: number, r = 0.06): THREE.BufferGeometry {
-  const shape = new THREE.Shape();
-  const x = -w / 2;
-  const y = -d / 2;
   r = Math.min(r, w / 2, d / 2);
-  shape.moveTo(x + r, y);
-  shape.lineTo(x + w - r, y);
-  shape.quadraticCurveTo(x + w, y, x + w, y + r);
-  shape.lineTo(x + w, y + d - r);
-  shape.quadraticCurveTo(x + w, y + d, x + w - r, y + d);
-  shape.lineTo(x + r, y + d);
-  shape.quadraticCurveTo(x, y + d, x, y + d - r);
-  shape.lineTo(x, y + r);
-  shape.quadraticCurveTo(x, y, x + r, y);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false, curveSegments: 4 });
-  geo.rotateX(-Math.PI / 2);
-  geo.translate(0, -h / 2, 0);
-  geo.computeVertexNormals();
+  const key = `${w}|${h}|${d}|${r}`;
+  const hit = rounded.get(key);
+  if (hit) return hit.clone();
+  const b = Math.min(r * 0.7, h * 0.32, 0.05);
+  // The outline is drawn a bevel's width in, and the bevel grows it back out to full size.
+  const W = w - 2 * b;
+  const D = d - 2 * b;
+  const R = Math.max(0.001, r - b);
+  const x = -W / 2;
+  const y = -D / 2;
+  const shape = new THREE.Shape();
+  shape.moveTo(x + R, y);
+  shape.lineTo(x + W - R, y);
+  shape.quadraticCurveTo(x + W, y, x + W, y + R);
+  shape.lineTo(x + W, y + D - R);
+  shape.quadraticCurveTo(x + W, y + D, x + W - R, y + D);
+  shape.lineTo(x + R, y + D);
+  shape.quadraticCurveTo(x, y + D, x, y + D - R);
+  shape.lineTo(x, y + R);
+  shape.quadraticCurveTo(x, y, x + R, y);
+  const raw = new THREE.ExtrudeGeometry(shape, { depth: h - 2 * b, bevelEnabled: true, bevelSize: b, bevelThickness: b, bevelSegments: b > 0.025 ? 2 : 1, curveSegments: r > 0.07 ? 3 : 2 });
+  raw.rotateX(-Math.PI / 2);
+  raw.translate(0, -h / 2 + b, 0);
+  const geo = smooth(raw, 0.9);
+  rounded.set(key, geo);
+  return geo.clone();
+}
+
+/**
+ * Smooth shading across bends gentler than `angle` (radians), a crease at
+ * sharper ones. Bigger faces count for more, so a flat top stays flat right
+ * up to its edge and the bevel does all the bending.
+ */
+export function smooth(src: THREE.BufferGeometry, angle = 0.9): THREE.BufferGeometry {
+  const geo = src.index ? src.toNonIndexed() : src;
+  const pos = geo.attributes.position;
+  const faces = pos.count / 3;
+  const normals: THREE.Vector3[] = [];
+  const areas: number[] = [];
+  const at = new Map<string, number[]>();
+  const keys: string[] = [];
+  const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (let f = 0; f < faces; f++) {
+    for (let k = 0; k < 3; k++) {
+      v[k].fromBufferAttribute(pos, f * 3 + k);
+      const key = `${Math.round(v[k].x * 1e4)},${Math.round(v[k].y * 1e4)},${Math.round(v[k].z * 1e4)}`;
+      keys.push(key);
+      const list = at.get(key);
+      if (list) list.push(f);
+      else at.set(key, [f]);
+    }
+    const n = v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0]));
+    areas.push(n.length());
+    normals.push(n.normalize());
+  }
+  const out = new Float32Array(pos.count * 3);
+  const min = Math.cos(angle);
+  const sum = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const own = normals[Math.floor(i / 3)];
+    sum.set(0, 0, 0);
+    for (const f of at.get(keys[i])!) if (normals[f].dot(own) >= min) sum.addScaledVector(normals[f], areas[f]);
+    if (sum.lengthSq() < 1e-16) sum.copy(own);
+    sum.normalize().toArray(out, i * 3);
+  }
+  geo.setAttribute("normal", new THREE.BufferAttribute(out, 3));
   return geo;
+}
+
+/** A shape turned on a lathe: [radius, height] pairs from the bottom up. */
+export function lathe(points: readonly (readonly [number, number])[], segments = 20): THREE.BufferGeometry {
+  return smooth(new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), segments), 0.7);
+}
+
+/** A tube through some points: a bent leg, a cable, an arm of a lamp. */
+export function tube(points: readonly (readonly [number, number, number])[], radius: number, segments = 14, sides = 7): THREE.BufferGeometry {
+  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), segments, radius, sides);
 }
 
 /** Flat things (signs, screens, board faces) and unlit things don't get the toon outline. */

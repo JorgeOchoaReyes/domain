@@ -74,6 +74,8 @@ import { PodSigns } from "./scene/podsigns.js";
 import { openPolicy } from "./ui/policy.js";
 import { loopState, type LoopHandlers } from "./ui/loop.js";
 import { openHuddle } from "./ui/huddle.js";
+import { openPipeline } from "./ui/pipeline.js";
+import { MISSION } from "../shared/layout.js";
 import { ingestDemo, openDemo } from "./ui/demo.js";
 import { Hud } from "./ui/hud.js";
 import { InboxPanel } from "./ui/inbox.js";
@@ -349,6 +351,7 @@ const loopHandlers: LoopHandlers = {
   openLaptop: (app) => laptop.open(app),
   assign: (goalId, taskId, deskId) => openAssignFor(goalId, taskId, deskId),
   openHuddle: (goal) => openHuddle(goal.id, { goal: goalById, desks: () => office.desks, send: (m) => net.send(m) }),
+  openPipeline: (goal) => openPipelineNow(goal.id),
   openDemo: (goal) => openDemo(goal.id, { goal: goalById, send: (m) => net.send(m) }),
   hire: () => {
     escapeModal();
@@ -670,6 +673,7 @@ function onAward(a: { who: string; xp: number; reason: string; levelUp?: { level
     sound.gong();
   }
   if (a.reason.startsWith("Shipped") || a.reason.startsWith("Delivered")) {
+    world.launch();
     confetti(260);
     hud.toastHtml(`🚀 <b>${esc(a.who)}</b> shipped it: ${esc(a.reason.replace(/^(Shipped|Delivered): /, ""))}`, "ach", 6500);
   } else if (a.reason.startsWith("Goal complete")) {
@@ -932,6 +936,39 @@ function openPolicyNow(): void {
     net.send({ t: "policySet", policy: p });
     hud.toast("🛠 Team policy saved — new hires and assignments start from it");
   }, guestRole() ? undefined : (m) => net.send(m));
+}
+
+/** The pipeline: the goal end to end (J, the table in Mission control, ☰ More, the Goals window). */
+function openPipelineNow(goalId?: string): void {
+  if (reviewing()) return;
+  phone.close();
+  openPipeline({
+    progress: () => progress,
+    desks: () => office.desks,
+    line: () => office.presentations,
+    mayDirect: monitorActions.mayDirect,
+    send: (m) => net.send(m),
+    assign: (goal, task, desk) => openAssignFor(goal, task, desk),
+    worker: (deskId) => openMonitorNow(deskId),
+    review: (deskId) => {
+      const p = office.presentations.find((x) => x.deskId === deskId);
+      if (!p?.report || p.report.check?.status === "running") return startOfficeHours();
+      later.clear();
+      player.sit(REVIEW_SPOT.x, REVIEW_SPOT.z, 0);
+      world.setSeated(true);
+      openReview(p);
+    },
+    officeHours: () => startOfficeHours(),
+    goals: (id) => openGoals(id),
+    hire: () => loopHandlers.hire?.(),
+    toast: (text) => hud.toast(text),
+  }, goalId);
+}
+hud.addMenuItem({ act: "pipeline", icon: "🛰", label: "Pipeline", key: "J", title: "The goal end to end: where every task is, what's holding it up, and the button that moves it on (also in Mission control)", run: () => openPipelineNow() });
+
+/** At the planning table in Mission control. */
+function atMissionTable(): boolean {
+  return here === "mission" && Math.hypot(player.position.x - MISSION.table.x, player.position.z - MISSION.table.z) < MISSION.r;
 }
 
 function openRoundup(): void {
@@ -2085,6 +2122,10 @@ function interactFun(): boolean {
     openStandupNow();
     return true;
   }
+  if (atMissionTable()) {
+    openPipelineNow();
+    return true;
+  }
   const board = world.ideaBoardAt(x, z);
   if (board) {
     openIdeas(board.id);
@@ -2116,6 +2157,7 @@ function promptTarget(): { x: number; y: number; z: number } | null {
   if (atElevator()) return { x: ELEVATOR.x, y: 2.9, z: FLOOR.minZ + ELEVATOR.depth + 0.1 };
   // Low, over the circle: up at eye height it would sit on the big screen's text.
   if (here === "standup" && inStandupCircle()) return { x: STANDUP.circle.x, y: 1.15, z: STANDUP.circle.z + 1.6 };
+  if (atMissionTable()) return { x: MISSION.table.x, y: 2.1, z: MISSION.table.z };
   const board = world.ideaBoardAt(x, z);
   if (board) return board.key;
   if (world.inMyOffice(x, z) && world.nearReviewDesk(x, z)) return { x: REVIEW_SPOT.x, y: 1.7, z: REVIEW_SPOT.z + 0.9 };
@@ -2172,6 +2214,7 @@ function hintFun(): string | null {
       ? `<span class="title">☀️ Stand-up</span> <span class="key">E</span> See today's plan`
       : `<span class="title">☀️ Stand-up</span> <span class="key">E</span> Start the day: goal, tone, intention`;
   }
+  if (atMissionTable()) return `<span class="title">🛰 Mission control</span> <span class="key">E</span> The pipeline: every task, and what's holding it up`;
   if (world.ideaBoardAt(x, z)) {
     const open = ideas.filter((i) => i.status === "open").length;
     return `<span class="title">💡 Idea board</span> <span class="key">E</span> Sketch an idea · hand it to a worker${open ? ` · ${open} pinned` : ""}`;
@@ -2369,6 +2412,7 @@ window.addEventListener("keydown", (e) => {
   else if (key === "m") applySettings({ ...settings, minimap: !settings.minimap });
   else if (key === "l") openLaptop();
   else if (key === "k") openMonitorNow();
+  else if (key === "j") openPipelineNow();
   else if (key === "n") nextNeedsYou();
   else if (key === "i") inbox.toggle();
   else if (key === "p") phone.toggle();

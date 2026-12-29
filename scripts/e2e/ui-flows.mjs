@@ -510,6 +510,37 @@ await ev(() => document.querySelector(".su-resume")?.click());
 const resumed = await until(() => window.domain.progress().session && JSON.stringify({ eod: window.domain.progress().session.eod, minutes: window.domain.progress().session.minutes }), 8000);
 check("Resume yesterday: same plan, session on", !!resumed, resumed ?? "");
 
+// --- 9b. The pipeline: J, hand out, and the table in Mission control ----------------------------------
+await closeAll();
+await ev(() => window.domain.net.send({ t: "goalCreate", title: "Pipeline e2e", why: "", tasks: ["Pipe one", "Pipe two"], kind: "build" }));
+await until(() => window.domain.progress?.()?.goals?.some((g) => g.title === "Pipeline e2e") ?? true, 5000, 250);
+await sleep(600);
+await key("j");
+const pickedGoal = await until(() => {
+  const s = document.querySelector(".pl-pick");
+  if (!s) return document.querySelector(".pl-top h3")?.textContent ?? null;
+  const o = [...s.options].find((x) => /Pipeline e2e/.test(x.text));
+  if (!o) return null;
+  s.value = o.value;
+  s.dispatchEvent(new Event("change", { bubbles: true }));
+  return o.text;
+}, 5000, 250);
+const plCards = await until(() => [...document.querySelectorAll(".pl-card b")].filter((b) => /^Pipe (one|two)$/.test(b.textContent)).length, 5000, 250);
+check("J: the pipeline shows the goal's tasks in lanes", /Pipeline e2e/.test(pickedGoal ?? "") && plCards === 2, `${pickedGoal} · ${plCards} cards`);
+const plNext = await ev(() => document.querySelector(".pl-next")?.innerText);
+check("pipeline: says what's next", !!plNext, plNext ?? "");
+const canHand = await ev(() => { const b = document.querySelector('.pipeline-modal [data-do="handout"]'); b?.click(); return !!b; });
+if (canHand) {
+  const moved = await until(() => { const l = document.querySelectorAll(".pl-lane"); return [...l].slice(1).some((x) => /Pipe (one|two)/.test(x.textContent)); }, 10000, 400);
+  check("pipeline: Hand out puts waiting tasks on free workers", !!moved);
+} else results.push("SKIP  pipeline: nobody free to hand out to");
+await shot("09b-pipeline.png");
+await closeAll();
+await ev(() => window.domain.player.placeAt(-25.15, -2.5, Math.PI));
+await sleep(700);
+await key("e");
+check("E at the table in Mission control opens the pipeline", !!(await until(() => !!document.querySelector(".pipeline-modal"), 4000, 250)));
+
 // --- 10. Agent CLIs: versions and updates; restarting a worker -------------------------------------
 await closeAll();
 await ev(() => document.querySelector('.dock [data-act="more"]').click());

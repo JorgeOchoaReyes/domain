@@ -24,7 +24,10 @@ import {
   myOfficeWalls,
   type DeskDef,
 } from "../../shared/layout.js";
-import { box, INK, mesh, noOutline, roundedBox, textPlane, textSprite, toon } from "./toon.js";
+import { box, INK, lathe, mesh, noOutline, roundedBox, textPlane, textSprite, toon, tube } from "./toon.js";
+import { PALETTE, armchair, bookshelf, books, chair, deskLamp, jukebox, mug, pendant, pendantAt, plant, pouf, roundTable, sofa, stickies, succulent } from "./furniture.js";
+
+export { PALETTE, bookshelf, chair, jukebox, pendant, pendantAt, plant } from "./furniture.js";
 
 /**
  * Builds the office: the planked floor and tiled ceiling, the walls with their
@@ -36,24 +39,6 @@ import { box, INK, mesh, noOutline, roundedBox, textPlane, textSprite, toon } fr
  * canvases of the live boards and the TV, each desk's anchors, and the boxes
  * you bump into.
  */
-
-export const PALETTE = {
-  floor: "#f2d7b0",
-  floorAlt: "#e9c89a",
-  seam: "#d9b88c",
-  wall: "#fff6ea",
-  trim: "#e8a87c",
-  ceiling: "#f4e7d3",
-  desk: "#f7f3ea",
-  deskLeg: "#8d99ae",
-  wood: "#c98b5a",
-  woodDark: "#8a5a3b",
-  chairs: ["#ff8a5b", "#5bc0eb", "#9bc53d", "#b388eb", "#ffb400", "#f7aef8"],
-  plant: "#5fb760",
-  plantDark: "#3f8f45",
-  pot: "#e76f51",
-  metal: "#9aa3b2",
-};
 
 /** An axis-aligned box on the floor you can't walk through. */
 export interface Collider {
@@ -121,6 +106,8 @@ export function buildOffice(): Office {
   CLUSTER_X.forEach((cx, i) => {
     const rug = mesh(roundedBox(6.8, 0.02, 13.4, 0.6), toon(i === 0 ? "#ffd6e7" : "#cde7ff"), cx, 0.012, 0, false);
     add(rug);
+    add(mesh(roundedBox(6.5, 0.02, 13.1, 0.5), toon(i === 0 ? "#fff0f6" : "#eaf5ff"), cx, 0.014, 0, false));
+    add(mesh(roundedBox(6.36, 0.02, 12.96, 0.45), toon(i === 0 ? "#ffd6e7" : "#cde7ff"), cx, 0.016, 0, false));
     for (const z of [-4, 4]) for (const dx of [-1.1, 1.1]) add(pendant(cx + dx, z, 2.1));
   });
 
@@ -198,32 +185,44 @@ function buildShell(add: (o: THREE.Object3D) => void): void {
   // in rooms.ts, from the shared floor plan.
 
   for (const win of WINDOWS) {
-    const g = windowFrame(win.width, 2.2);
-    if (win.wall === "south") {
-      g.position.set(win.u, 2.2, FLOOR.maxZ - 0.02);
-      g.rotation.y = Math.PI;
-    } else {
-      g.position.set(FLOOR.minX + 0.02, 2.2, win.u);
-      g.rotation.y = Math.PI / 2;
-    }
+    const g = windowFrame(win.width, win.height);
+    g.position.set(win.x, win.y, FLOOR.minZ + 0.02);
     add(g);
   }
 }
 
 function plankTexture(w: number, d: number): THREE.CanvasTexture {
   const c = document.createElement("canvas");
-  c.width = c.height = 512;
+  c.width = c.height = 1024;
   const g = c.getContext("2d")!;
-  g.fillStyle = PALETTE.floor;
-  g.fillRect(0, 0, 512, 512);
+  g.fillStyle = PALETTE.seam;
+  g.fillRect(0, 0, 1024, 1024);
+  const tones = [PALETTE.floor, PALETTE.floorAlt, "#efd0a4", "#f5ddb9", "#ecca9b"];
+  // Boards in staggered rows, each its own tone, with a lit top edge and a few lines of grain.
+  // (The two halves of a board that crosses the edge match, so the texture tiles.)
   for (let row = 0; row < 8; row++) {
-    const offset = (row % 2) * 128;
-    for (let col = -1; col < 3; col++) {
-      g.fillStyle = (row + col) % 3 === 0 ? PALETTE.floorAlt : PALETTE.floor;
-      g.fillRect(col * 256 + offset + 2, row * 64 + 2, 252, 60);
+    const offset = [0, 340, 170, 430][row % 4];
+    for (let col = 0; col < 2; col++) {
+      const seed = row * 7 + col * 13;
+      for (const wrap of [0, -1024]) {
+        const x = col * 512 + offset + wrap;
+        const y = row * 128;
+        g.fillStyle = tones[seed % tones.length];
+        g.fillRect(x + 2, y + 2, 508, 124);
+        g.fillStyle = "rgba(255,255,255,.28)";
+        g.fillRect(x + 2, y + 2, 508, 3);
+        g.strokeStyle = "rgba(160,110,60,.16)";
+        g.lineWidth = 2;
+        for (let i = 0; i < 5; i++) {
+          const gy = y + 18 + i * 22 + ((seed * 5 + i * 11) % 9);
+          const x0 = x + 14 + ((seed * 31 + i * 97) % 180);
+          g.beginPath();
+          g.moveTo(x0, gy);
+          g.bezierCurveTo(x0 + 80, gy - 6, x0 + 160, gy + 7, x0 + 210 + ((i * 53) % 80), gy);
+          g.stroke();
+        }
+      }
     }
-    g.fillStyle = PALETTE.seam;
-    g.fillRect(0, row * 64, 512, 3);
   }
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -320,31 +319,50 @@ function buildDesk(def: DeskDef, index: number): DeskView {
   group.position.set(def.x, 0, def.z);
   group.rotation.y = def.rotY;
   const { width, depth, height } = DESK_SIZE;
-  group.add(mesh(roundedBox(width - 0.06, 0.08, depth - 0.04, 0.08), toon(PALETTE.desk), 0, height - 0.04, 0));
+  // The top, with a wood edge under it, on A-shaped legs joined by a rail.
+  group.add(mesh(roundedBox(width - 0.06, 0.055, depth - 0.04, 0.09), toon(PALETTE.desk), 0, height - 0.0275, 0));
+  group.add(mesh(roundedBox(width - 0.12, 0.035, depth - 0.1, 0.08), toon(PALETTE.wood), 0, height - 0.07, 0, false));
   const legMat = toon(PALETTE.deskLeg);
+  const legTop = height - 0.08;
   for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      group.add(
-        mesh(new THREE.CylinderGeometry(0.035, 0.035, height - 0.08, 8), legMat, sx * (width / 2 - 0.14), (height - 0.08) / 2, sz * (depth / 2 - 0.12)),
-      );
-    }
+    const x = sx * (width / 2 - 0.2);
+    for (const sz of [-1, 1]) group.add(mesh(tube([[x, legTop, sz * 0.26], [x + sx * 0.03, 0.02, sz * (depth / 2 - 0.1)]], 0.03, 3, 8), legMat, 0, 0, 0));
+    group.add(mesh(box(0.05, 0.05, 0.6), legMat, x, legTop - 0.03, 0, false));
+  }
+  // A drawer unit on the right, on little feet.
+  const unit = toon("#eef0f4");
+  group.add(mesh(roundedBox(0.4, 0.52, 0.5, 0.04), unit, width / 2 - 0.52, 0.33, -0.16));
+  for (let i = 0; i < 3; i++) {
+    group.add(mesh(roundedBox(0.36, 0.14, 0.02, 0.01), toon(i ? "#ffffff" : PALETTE.chairs[index % 6]), width / 2 - 0.52, 0.17 + i * 0.16, 0.095, false));
+    group.add(mesh(box(0.12, 0.014, 0.02), toon("#aab2c0"), width / 2 - 0.52, 0.2 + i * 0.16, 0.112, false));
   }
   // Modesty panel on the side away from the worker.
-  group.add(mesh(box(width - 0.3, 0.32, 0.03), toon(PALETTE.trim), 0, height - 0.26, -depth / 2 + 0.06));
+  group.add(mesh(roundedBox(width - 0.3, 0.34, 0.03, 0.015), toon(PALETTE.trim), 0, height - 0.27, -depth / 2 + 0.06));
 
   const deco = index % 3;
-  if (deco === 0) {
-    const m = mug(PALETTE.chairs[index % 6]);
-    m.position.set(width / 2 - 0.25, height, -0.2);
-    group.add(m);
-  } else if (deco === 1) {
+  const m = mug(PALETTE.chairs[index % 6]);
+  m.position.set(width / 2 - 0.62, height, 0.24);
+  m.rotation.y = index;
+  group.add(m);
+  if (deco === 1) {
     const p = succulent();
     p.position.set(-width / 2 + 0.25, height, -0.25);
     group.add(p);
-  } else {
+  } else if (deco === 2) {
     const b = books(index);
-    b.position.set(width / 2 - 0.26, height, -0.3);
+    b.position.set(width / 2 - 0.26, height, -0.26);
     group.add(b);
+  }
+  if (deco !== 1) {
+    const lamp = deskLamp(PALETTE.chairs[(index + 2) % 6]);
+    lamp.position.set(-width / 2 + 0.24, height, -0.3);
+    lamp.rotation.y = 0.5;
+    group.add(lamp);
+  }
+  if (index % 2) {
+    const notes = stickies();
+    notes.position.set(-width / 2 + 0.36, height, 0.24);
+    group.add(notes);
   }
 
   const laptopAnchor = new THREE.Object3D();
@@ -371,58 +389,6 @@ function buildDesk(def: DeskDef, index: number): DeskView {
   group.add(vacancy);
 
   return { def, group, laptopAnchor, seatAnchor, vacancy };
-}
-
-export function chair(color: string): THREE.Group {
-  const g = new THREE.Group();
-  const mat = toon(color);
-  g.add(mesh(roundedBox(0.62, 0.1, 0.58, 0.12), mat, 0, 0.5, 0));
-  const back = mesh(roundedBox(0.62, 0.1, 0.6, 0.12), mat, 0, 0.86, 0.27);
-  back.rotation.x = Math.PI / 2 - 0.12;
-  g.add(back);
-  const leg = toon("#3d405b");
-  g.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.42, 8), leg, 0, 0.26, 0));
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    const foot = mesh(box(0.05, 0.04, 0.32), leg, Math.sin(a) * 0.15, 0.05, Math.cos(a) * 0.15);
-    foot.rotation.y = a;
-    g.add(foot);
-  }
-  return g;
-}
-
-function mug(color: string): THREE.Group {
-  const g = new THREE.Group();
-  g.add(mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.12, 12), toon(color), 0, 0.06, 0));
-  g.add(mesh(new THREE.CircleGeometry(0.052, 12).rotateX(-Math.PI / 2), toon("#6f4518"), 0, 0.112, 0, false));
-  const handle = mesh(new THREE.TorusGeometry(0.035, 0.012, 6, 10), toon(color), 0.065, 0.06, 0);
-  g.add(handle);
-  return g;
-}
-
-function succulent(): THREE.Group {
-  const g = new THREE.Group();
-  g.add(mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.1, 10), toon(PALETTE.pot), 0, 0.05, 0));
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const leaf = mesh(new THREE.SphereGeometry(0.04, 8, 6), toon(i % 2 ? PALETTE.plant : PALETTE.plantDark), Math.sin(a) * 0.04, 0.13, Math.cos(a) * 0.04);
-    leaf.scale.set(0.7, 1.4, 0.7);
-    leaf.rotation.set(Math.cos(a) * 0.6, 0, -Math.sin(a) * 0.6);
-    g.add(leaf);
-  }
-  return g;
-}
-
-function books(i: number): THREE.Group {
-  const g = new THREE.Group();
-  const covers = ["#e63946", "#457b9d", "#f4a261", "#2a9d8f"];
-  for (let k = 0; k < 3; k++) {
-    const h = 0.16 + ((i + k) % 3) * 0.03;
-    const b = mesh(box(0.05, h, 0.18), toon(covers[(i + k) % covers.length]), -0.06 + k * 0.06, h / 2, 0);
-    if (k === 2) b.rotation.z = -0.25;
-    g.add(b);
-  }
-  return g;
 }
 
 // ---------------------------------------------------------------------------
@@ -508,12 +474,9 @@ function buildGong(add: (o: THREE.Object3D) => void): THREE.Object3D {
   // The disc hangs from the bar on its cords, so it swings about the bar.
   const swing = new THREE.Group();
   swing.position.y = 2.1;
-  const disc = mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.06, 28), toon("#e0a526"), 0, -0.75, 0);
+  const disc = mesh(lathe([[0, -0.03], [0.55, -0.03], [0.57, 0], [0.55, 0.035], [0.47, 0.04], [0.44, 0.02], [0.24, 0.03], [0.18, 0.07], [0, 0.08]], 36), toon("#e0a526"), 0, -0.75, 0);
   disc.rotation.x = Math.PI / 2;
   swing.add(disc);
-  const boss = mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.08, 20), toon("#c98a14"), 0, -0.75, 0.02);
-  boss.rotation.x = Math.PI / 2;
-  swing.add(boss);
   g.add(swing);
   for (const sx of [-1, 1]) {
     const cord = mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.3, 4), toon(INK), sx * 0.3, 1.98, 0, false);
@@ -531,64 +494,32 @@ function buildGong(add: (o: THREE.Object3D) => void): THREE.Object3D {
 // ---------------------------------------------------------------------------
 
 function buildLounge(add: (o: THREE.Object3D) => void): void {
-  const rug = mesh(new THREE.CircleGeometry(1, 48), toon("#ffb3d1"), LOUNGE.rug.x, 0.015, LOUNGE.rug.z, false);
-  rug.rotation.x = -Math.PI / 2;
-  rug.scale.set(LOUNGE.rug.rx, LOUNGE.rug.rz, 1);
-  add(rug);
+  // A round rug in rings.
+  ([[1, "#ff9dc4"], [0.93, "#ffe3ee"], [0.89, "#ffb3d1"], [0.5, "#ffe3ee"], [0.47, "#ffc2da"]] as const).forEach(([k, color], i) => {
+    const rug = mesh(new THREE.CircleGeometry(1, 56), toon(color), LOUNGE.rug.x, 0.012 + i * 0.002, LOUNGE.rug.z, false);
+    rug.rotation.x = -Math.PI / 2;
+    rug.scale.set(LOUNGE.rug.rx * k, LOUNGE.rug.rz * k, 1);
+    add(rug);
+  });
 
-  const c = couch();
+  const c = sofa("#5b8def", 4.2, 3, ["#ffd166", "#ef476f"]);
   c.position.set(LOUNGE.couch.x, 0, LOUNGE.couch.z);
   c.rotation.y = LOUNGE.couch.rotY;
   add(c);
 
   const table = new THREE.Group();
   table.position.set(LOUNGE.table.x, 0, LOUNGE.table.z);
-  table.add(mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.06, 28), toon(PALETTE.wood), 0, 0.46, 0));
-  table.add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.44, 8), toon("#3d405b"), 0, 0.22, 0));
-  table.add(mesh(new THREE.CylinderGeometry(0.26, 0.28, 0.04, 20), toon("#3d405b"), 0, 0.02, 0));
+  table.add(roundTable(0.5, 0.49));
   const m = mug("#ef476f");
   m.position.set(0.15, 0.49, 0.1);
   table.add(m);
   add(table);
 
   for (const p of LOUNGE.poufs) {
-    const pouf = mesh(new THREE.CylinderGeometry(0.45, 0.5, 0.4, 20), toon(p.color), p.x, 0.2, p.z);
-    add(pouf);
-    add(mesh(new THREE.TorusGeometry(0.44, 0.06, 8, 24).rotateX(Math.PI / 2), toon(p.color), p.x, 0.4, p.z));
+    const seat = pouf(p.color);
+    seat.position.set(p.x, 0, p.z);
+    add(seat);
   }
-}
-
-/** The lounge's couch, facing +z, 4.2 long. */
-function couch(): THREE.Group {
-  const g = new THREE.Group();
-  const cloth = toon("#5b8def");
-  g.add(mesh(roundedBox(4.2, 0.36, 1.0, 0.12), cloth, 0, 0.26, 0));
-  for (const x of [-1.38, 0, 1.38]) g.add(mesh(roundedBox(1.3, 0.16, 0.8, 0.12), cloth, x, 0.5, 0.06));
-  g.add(mesh(roundedBox(4.2, 0.7, 0.28, 0.12), cloth, 0, 0.75, -0.36));
-  for (const sx of [-1, 1]) g.add(mesh(roundedBox(0.28, 0.4, 1.0, 0.12), cloth, sx * 2.0, 0.62, 0));
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(mesh(new THREE.CylinderGeometry(0.04, 0.03, 0.1, 6), toon(PALETTE.woodDark), sx * 1.9, 0.05, sz * 0.38));
-  for (const [x, color] of [
-    [0.6, "#ffd166"],
-    [-0.6, "#ef476f"],
-  ] as const) {
-    const pillow = mesh(roundedBox(0.5, 0.42, 0.16, 0.12), toon(color), x, 0.78, -0.16);
-    pillow.rotation.x = -0.2;
-    g.add(pillow);
-  }
-  return g;
-}
-
-/** A red jukebox, facing +z. */
-export function jukebox(): THREE.Group {
-  const g = new THREE.Group();
-  const red = toon("#d62828");
-  g.add(mesh(roundedBox(1.3, 1.4, 0.7, 0.12), red, 0, 0.7, 0));
-  const arch = mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.7, 24, 1, false, -Math.PI / 2, Math.PI), red, 0, 1.4, 0);
-  arch.rotation.x = Math.PI / 2;
-  g.add(arch);
-  g.add(mesh(roundedBox(0.9, 0.5, 0.05, 0.06), toon("#ffd166", { emissive: "#a86b00" }), 0, 1.2, 0.36, false));
-  for (let i = 0; i < 5; i++) g.add(mesh(box(0.7, 0.03, 0.04), toon("#f4f1de"), 0, 0.45 + i * 0.1, 0.36, false));
-  return g;
 }
 
 // ---------------------------------------------------------------------------
@@ -732,15 +663,6 @@ function buildMyOffice(add: (o: THREE.Object3D) => void): { screen: LiveBoard; r
   return { screen, reviewBoard, monitorWall };
 }
 
-function armchair(color: string): THREE.Group {
-  const g = new THREE.Group();
-  const cloth = toon(color);
-  g.add(mesh(roundedBox(0.95, 0.4, 0.9, 0.14), cloth, 0, 0.3, 0));
-  g.add(mesh(roundedBox(0.95, 0.6, 0.22, 0.1), cloth, 0, 0.7, -0.36));
-  for (const sx of [-1, 1]) g.add(mesh(roundedBox(0.18, 0.32, 0.9, 0.08), cloth, sx * 0.45, 0.6, 0));
-  return g;
-}
-
 // ---------------------------------------------------------------------------
 // Odds and ends
 // ---------------------------------------------------------------------------
@@ -784,92 +706,4 @@ function buildWhiteboard(add: (o: THREE.Object3D) => void): LiveBoard {
   }
   add(g);
   return { canvas: c, texture: tex, faces };
-}
-
-export function bookshelf(): THREE.Group {
-  const g = new THREE.Group();
-  const wood = toon(PALETTE.wood);
-  const W = 1.7;
-  const H = 2.3;
-  const D = 0.42;
-  for (const sx of [-1, 1]) g.add(mesh(box(0.06, H, D), wood, (sx * (W - 0.06)) / 2, H / 2, 0));
-  g.add(mesh(box(W, H, 0.04), toon(PALETTE.woodDark), 0, H / 2, -D / 2 + 0.02, false));
-  const covers = ["#e63946", "#457b9d", "#f4a261", "#2a9d8f", "#9b5de5", "#ffd166", "#3d405b"];
-  for (let s = 0; s < 5; s++) {
-    const y = 0.05 + s * 0.52;
-    g.add(mesh(box(W - 0.1, 0.04, D - 0.02), wood, 0, y, 0, false));
-    if (s === 4) break;
-    let x = -W / 2 + 0.1;
-    let k = s * 3;
-    while (x < W / 2 - 0.16) {
-      const bw = 0.06 + ((k * 7) % 4) * 0.015;
-      const bh = 0.3 + ((k * 5) % 4) * 0.03;
-      g.add(mesh(box(bw, bh, 0.26), toon(covers[k % covers.length]), x + bw / 2, y + 0.02 + bh / 2, 0.02, false));
-      x += bw + 0.012;
-      k++;
-    }
-  }
-  const sign = textSprite("📚 Docs", { bg: "#fffaf3", size: 30 });
-  sign.position.set(0, H + 0.3, 0);
-  g.add(sign);
-  return g;
-}
-
-/** A potted floor plant: 0 a leafy monstera, 1 a snake plant, 2 a little tree. */
-export function plant(kind: number, scale: number): THREE.Group {
-  const g = new THREE.Group();
-  g.add(mesh(new THREE.CylinderGeometry(0.28, 0.2, 0.5, 14), toon(kind === 1 ? "#8ecae6" : PALETTE.pot), 0, 0.25, 0));
-  g.add(mesh(new THREE.CylinderGeometry(0.29, 0.29, 0.06, 14), toon(kind === 1 ? "#6aaecf" : "#d65f43"), 0, 0.5, 0));
-  g.add(mesh(new THREE.CircleGeometry(0.25, 14).rotateX(-Math.PI / 2), toon("#6b4226"), 0, 0.46, 0, false));
-  const leaf = toon(PALETTE.plant);
-  const dark = toon(PALETTE.plantDark);
-  if (kind === 1) {
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2;
-      const h = 0.7 + (i % 3) * 0.2;
-      const blade = mesh(new THREE.ConeGeometry(0.07, h, 4), i % 2 ? leaf : dark, Math.sin(a) * 0.1, 0.45 + h / 2, Math.cos(a) * 0.1);
-      blade.scale.z = 0.35;
-      blade.rotation.set(Math.cos(a) * 0.18, a, -Math.sin(a) * 0.18);
-      g.add(blade);
-    }
-  } else if (kind === 2) {
-    g.add(mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.9, 6), toon(PALETTE.woodDark), 0, 0.9, 0));
-    for (const [x, y, z, r] of [
-      [0, 1.5, 0, 0.36],
-      [0.22, 1.32, 0.1, 0.26],
-      [-0.2, 1.36, -0.08, 0.28],
-      [0.05, 1.75, -0.05, 0.24],
-    ]) {
-      g.add(mesh(new THREE.IcosahedronGeometry(r, 1), y > 1.6 ? leaf : dark, x, y, z));
-    }
-  } else {
-    for (let i = 0; i < 7; i++) {
-      const a = (i / 7) * Math.PI * 2;
-      const tilt = 0.5 + (i % 2) * 0.25;
-      const stem = new THREE.Group();
-      stem.position.y = 0.48;
-      stem.rotation.set(Math.cos(a) * tilt, 0, -Math.sin(a) * tilt);
-      stem.add(mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.55, 4), dark, 0, 0.27, 0, false));
-      const l = mesh(new THREE.SphereGeometry(0.2, 10, 8), i % 2 ? leaf : dark, 0, 0.6, 0);
-      l.scale.set(1, 0.28, 0.75);
-      stem.add(l);
-      g.add(stem);
-    }
-  }
-  g.scale.setScalar(scale);
-  return g;
-}
-
-/** A pendant lamp hanging from the ceiling with its shade `drop` meters down. */
-export function pendant(x: number, z: number, drop: number): THREE.Group {
-  return pendantAt(x, z, WALL_HEIGHT, drop);
-}
-
-export function pendantAt(x: number, z: number, ceiling: number, drop: number): THREE.Group {
-  const lamp = new THREE.Group();
-  lamp.position.set(x, ceiling - drop, z);
-  lamp.add(mesh(new THREE.CylinderGeometry(0.008, 0.008, drop, 4), toon(INK), 0, drop / 2, 0, false));
-  lamp.add(mesh(new THREE.ConeGeometry(0.4, 0.36, 16, 1, true), toon("#ffd166"), 0, 0, 0, false));
-  lamp.add(mesh(new THREE.SphereGeometry(0.13, 10, 8), toon("#fff7d6", { emissive: "#ffe08a" }), 0, -0.12, 0, false));
-  return lamp;
 }

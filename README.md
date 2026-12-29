@@ -330,6 +330,16 @@ small tasks from autopilot.
   screen, a podium, your desk and the review board. The line forms outside its
   door.
 
+Two doors in the west wall lead to the **west wing**:
+
+- **🛰 Mission control**: the **pipeline** fills the north wall — the goal's
+  tasks in lanes from to do to done, live, with what's holding it up along the
+  bottom. The table in the middle (**E**) opens the same thing with buttons
+  (see [The pipeline](#-the-pipeline)). The rocket's fuel is how far along the
+  goal is, and it flies when you ship.
+- **🌿 The atrium**: a glass room with a tree, a pond and two café tables to
+  open your laptop at, the campus all round it. Workers wander in on a break.
+
 Through the doors in the south wall, a **hallway** leads to the rest of the
 building:
 
@@ -429,6 +439,23 @@ through one loop, and there's always exactly one obvious next step.
 Manual overrides are always there — tick a task, re-plan, mark shipped — so
 nothing gets stuck. Each goal's files live in `.domain/goals/<id>/`
 (`plan.md`, `deck.md`, `shipped.md`, `deploy.log`, `huddle.md`, `demo.png`).
+
+### 🛰 The pipeline
+
+**J** (or the table in Mission control, **☰ More**, or a goal's own **🛰
+Pipeline** button) shows a goal end to end on one screen: every task in the
+lane it's really in — **To do → Building → Checking → Your review → Done** —
+who's on it, for how long, and what they're doing now.
+
+- The line across the top says **what's holding it up**, and its button deals
+  with it: answer a stopped worker, review what's finished, wake a sleeper,
+  hand out what's waiting, hire, plan or ship. What costs most comes first: a
+  worker stuck on a question before finished work, before idle hands.
+- **👉 Hand out** gives every waiting task to a free worker in one click, on
+  your team's defaults. A task saved for someone waits for them, a goal's own
+  group goes first, and workers busy on another goal are left alone.
+- Each card has the one thing that moves it on. A task whose worker left says
+  so, and can be handed to someone new.
 
 ### 🤝 The team huddle, and 🎬 the demo
 
@@ -709,8 +736,8 @@ back**, same agent, model, permissions and character.
 
 A worker with nothing to do walks to the **stand-up room** and waits round the
 circle for a task (its card says so) — press **E** by it to hand it one. Now
-and then it takes a short break round the lounge or at the game room's pool
-table (where it shoots while nobody else is playing), and it walks back to its
+and then it takes a short break round the lounge, in the atrium or at the game
+room's pool table (where it shoots while nobody else is playing), and it walks back to its
 desk the moment there's work. It's only them walking about: no agent is doing
 anything, so it costs nothing.
 
@@ -1248,7 +1275,7 @@ src/
     doing.ts             what an agent is doing, in a word or three, from its screen
   client/
     main.ts              glue: networking, interaction, the game loop
-    scene/               world, player, office, rooms, game room, floor 2, the grounds out back, minigames, hand, characters, boards
+    scene/               world, player, office, furniture, rooms, west wing, sky, game room, floor 2, the grounds out back, minigames, hand, characters, boards
     ui/                  HUD, stand-up, goals, assignment card, team policy, review, laptop,
                          decks, arcade, fast travel, minimap, goal card, settings, Arnold,
                          projects, team, MCP, invite/join, logs, icons, idea board, sketchpad,

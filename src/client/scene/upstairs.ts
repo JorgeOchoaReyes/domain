@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { UP, UP_ELEVATOR, UP_HEIGHT, UP_SPLITS_X, UP_SPLIT_GAP, UPSTAIRS, WALL_T, type Box3D } from "../../shared/layout.js";
-import { PALETTE, chair, pendantAt, plant, type Collider } from "./office.js";
+import type { Collider } from "./office.js";
+import { PALETTE, armchair, chair, pendantAt, plant, sofa } from "./furniture.js";
 import { INK, box, mesh, noOutline, roundedBox, textPlane, toon } from "./toon.js";
 
 /**
@@ -266,32 +267,6 @@ function bookcase(len: number, h: number, x: number, z: number, rotY: number): T
   }
   books.count = n;
   g.add(books);
-  return g;
-}
-
-export function armchair(color: string): THREE.Group {
-  const g = new THREE.Group();
-  const cloth = toon(color);
-  g.add(mesh(roundedBox(0.95, 0.4, 0.9, 0.12), cloth, 0, 0.28, 0));
-  g.add(mesh(roundedBox(0.95, 0.75, 0.22, 0.1), cloth, 0, 0.75, -0.36));
-  for (const s of [-1, 1]) g.add(mesh(roundedBox(0.2, 0.55, 0.9, 0.08), cloth, s * 0.47, 0.5, 0));
-  return g;
-}
-
-export function sofa(color: string): THREE.Group {
-  const g = new THREE.Group();
-  const cloth = toon(color);
-  g.add(mesh(roundedBox(3.2, 0.4, 0.95, 0.12), cloth, 0, 0.28, 0));
-  g.add(mesh(roundedBox(3.2, 0.7, 0.25, 0.12), cloth, 0, 0.75, -0.36));
-  for (const s of [-1, 1]) g.add(mesh(roundedBox(0.25, 0.5, 0.95, 0.1), cloth, s * 1.55, 0.55, 0));
-  for (const [x, c] of [
-    [-0.8, "#ffd166"],
-    [0.8, "#118ab2"],
-  ] as const) {
-    const p = mesh(roundedBox(0.45, 0.4, 0.14, 0.1), toon(c), x, 0.72, -0.18);
-    p.rotation.x = -0.2;
-    g.add(p);
-  }
   return g;
 }
 

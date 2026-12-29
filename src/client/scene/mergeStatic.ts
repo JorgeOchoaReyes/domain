@@ -14,6 +14,11 @@ import "./fastMatrices.js";
  * so hiding what's in the camera's way still hides only what's near it;
  * walls and floors by the 16 m patch, so whole wings still get culled).
  *
+ * Plain painted things (the toon() palette: a color, no picture on them) go
+ * further: whatever their colors, everything in one piece of furniture is one
+ * mesh, each part's color in its vertices. A chair of thirty parts in five
+ * colors is a single draw — detail costs triangles, not draw calls.
+ *
  * The originals stay where they were — same parents, same positions, world
  * matrices kept up to date, still there to raycast or measure — they just
  * report themselves hidden while their merged copy draws them. And if
@@ -59,7 +64,8 @@ export function isMergedPart(o: THREE.Object3D): boolean {
 
 function mergeable(o: THREE.Object3D): o is THREE.Mesh {
   const m = o as THREE.Mesh;
-  if (o.type !== "Mesh" || !m.isMesh || o.children.length || !o.visible || o.userData.dynamic) return false;
+  // (An InstancedMesh calls itself a "Mesh" too: baked in, it would be one copy at the origin.)
+  if (o.type !== "Mesh" || !m.isMesh || (o as THREE.InstancedMesh).isInstancedMesh || o.children.length || !o.visible || o.userData.dynamic) return false;
   const mat = m.material;
   if (!mat || Array.isArray(mat) || mat.transparent || mat.userData.noMerge) return false;
   const g = m.geometry;
@@ -75,6 +81,41 @@ function signature(g: THREE.BufferGeometry): string {
       return `${k}:${a.itemSize}:${a.normalized}:${a.array.constructor.name}`;
     });
   return `${g.index ? "i" : "n"}|${attrs.join(",")}`;
+}
+
+/** The painted materials' stand-ins: white, with the color in the vertices. One per kind (its side, its outline). */
+const painted = new Map<string, THREE.MeshToonMaterial>();
+
+/** The kind of plain paint this is (null: a picture, a glow, something see-through, or one somebody may recolor). */
+function paintKind(mat: THREE.Material): string | null {
+  const m = mat as THREE.MeshToonMaterial;
+  if (!m.isMeshToonMaterial || !m.userData.palette || m.map || m.transparent || m.emissive.getHex() !== 0) return null;
+  return `${m.side}|${JSON.stringify(m.userData.outlineParameters ?? null)}`;
+}
+
+function paintFor(kind: string, like: THREE.MeshToonMaterial): THREE.MeshToonMaterial {
+  let m = painted.get(kind);
+  if (!m) {
+    m = like.clone();
+    m.color.set("#ffffff");
+    m.vertexColors = true;
+    m.userData = { ...like.userData, palette: false };
+    painted.set(kind, m);
+  }
+  return m;
+}
+
+/** A copy with just what paint needs — positions, normals and a color — indexed, so any two can be joined. */
+function paintedCopy(g: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  const n = g.attributes.position.count;
+  out.setAttribute("position", new THREE.Float32BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => (g.attributes.position as THREE.BufferAttribute).getComponent(Math.floor(i / 3), i % 3)), 3));
+  out.setAttribute("normal", new THREE.Float32BufferAttribute(Float32Array.from({ length: n * 3 }, (_, i) => (g.attributes.normal as THREE.BufferAttribute).getComponent(Math.floor(i / 3), i % 3)), 3));
+  const c = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) color.toArray(c, i * 3);
+  out.setAttribute("color", new THREE.BufferAttribute(c, 3));
+  out.setIndex(g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i));
+  return out;
 }
 
 /** Reverse each triangle (a mirrored transform turns faces inside out). */
@@ -197,6 +238,16 @@ export function mergeStatic(roots: THREE.Object3D[], pinned: Set<THREE.Object3D>
     root.updateMatrixWorld(true);
     inv.copy(root.matrixWorld).invert();
     const groups = new Map<string, { leaf: THREE.Mesh; between: THREE.Object3D[] }[]>();
+    // How far each thing standing in this area reaches: one no bigger than a desk is merged whole.
+    const reach = new Map<THREE.Object3D, number>();
+    const reachOf = (o: THREE.Object3D): number => {
+      let r = reach.get(o);
+      if (r === undefined) {
+        new THREE.Box3().setFromObject(o).getSize(size);
+        reach.set(o, (r = Math.max(size.x, size.z)));
+      }
+      return r;
+    };
     const visit = (o: THREE.Object3D, between: THREE.Object3D[]): void => {
       if (pinned.has(o) || o.userData.dynamic || (o !== root && rootSet.has(o))) return;
       if (o !== root && mergeable(o)) {
@@ -206,9 +257,15 @@ export function mergeStatic(roots: THREE.Object3D[], pinned: Set<THREE.Object3D>
         box.copy(g.boundingBox!).applyMatrix4(rel);
         box.getSize(size);
         box.getCenter(mid);
-        const cell = Math.max(size.x, size.z) <= SMALL ? CELL_SMALL : CELL_LARGE;
+        // (An area you mostly look into from outside can ask for bigger patches: `userData.mergeCell`.)
+        const cell = Math.max(size.x, size.z) <= SMALL ? ((root.userData.mergeCell as number | undefined) ?? CELL_SMALL) : CELL_LARGE;
         const mat = o.material as THREE.Material;
-        const key = [mat.uuid, o.castShadow, o.receiveShadow, o.renderOrder, o.frustumCulled, signature(g), cell, Math.floor(mid.x / cell), Math.floor(mid.z / cell)].join("|");
+        const paint = g.attributes.normal ? paintKind(mat) : null;
+        const patch = [cell, Math.floor(mid.x / cell), Math.floor(mid.z / cell)].join("|");
+        const whole = paint !== null && between.find((b) => reachOf(b) <= SMALL);
+        // One piece of furniture casts its shadow as one, small parts and all.
+        const shadow = whole ? "" : `${o.castShadow}|${o.receiveShadow}`;
+        const key = [paint === null ? mat.uuid + signature(g) : `paint ${paint}`, shadow, o.renderOrder, o.frustumCulled, whole ? whole.uuid : paint === null ? patch : `${patch}|${Math.floor(mid.y / 1.8)}`].join("|");
         let list = groups.get(key);
         if (!list) groups.set(key, (list = []));
         list.push({ leaf: o, between });
@@ -224,8 +281,9 @@ export function mergeStatic(roots: THREE.Object3D[], pinned: Set<THREE.Object3D>
     for (const list of groups.values()) {
       if (list.length < 2) continue;
       const geos: THREE.BufferGeometry[] = [];
+      const kind = list[0].leaf.geometry.attributes.normal ? paintKind(list[0].leaf.material as THREE.Material) : null;
       for (const { leaf } of list) {
-        const g = leaf.geometry.clone();
+        const g = kind === null ? leaf.geometry.clone() : paintedCopy(leaf.geometry, (leaf.material as THREE.MeshToonMaterial).color);
         g.clearGroups();
         rel.multiplyMatrices(inv, leaf.matrixWorld);
         g.applyMatrix4(rel);
@@ -238,19 +296,20 @@ export function mergeStatic(roots: THREE.Object3D[], pinned: Set<THREE.Object3D>
       merged.computeBoundingBox();
       merged.computeBoundingSphere();
       const first = list[0].leaf;
-      const material = first.material as THREE.Material;
+      const own = first.material as THREE.Material;
+      const material = kind === null ? own : paintFor(kind, own as THREE.MeshToonMaterial);
       const mesh = new THREE.Mesh(merged, material);
       mesh.name = "merged";
-      mesh.castShadow = first.castShadow;
-      mesh.receiveShadow = first.receiveShadow;
+      mesh.castShadow = list.some(({ leaf }) => leaf.castShadow);
+      mesh.receiveShadow = list.some(({ leaf }) => leaf.receiveShadow);
       mesh.renderOrder = first.renderOrder;
       mesh.frustumCulled = first.frustumCulled;
       mesh.userData.parts = list.length;
       root.add(mesh);
       mesh.updateMatrixWorld(true);
-      const chunk: Chunk = { mesh, parts: list.map(({ leaf }) => ({ mesh: leaf, material })), apart: false };
+      const chunk: Chunk = { mesh, parts: list.map(({ leaf }) => ({ mesh: leaf, material: leaf.material as THREE.Material })), apart: false };
       for (const { leaf, between } of list) {
-        watchPart(leaf, chunk, material);
+        watchPart(leaf, chunk, leaf.material as THREE.Material);
         for (const b of between) watchBetween(b, chunk);
       }
       mergeStats.chunks++;

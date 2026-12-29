@@ -156,3 +156,39 @@ test("pinsOf: what a builder hands back is pinned, its groups and roots aren't",
   const pins = pinsOf([built], [root]);
   assert.deepEqual([...pins].sort((x, y) => x.id - y.id), [anchor, face, gong].sort((x, y) => x.id - y.id));
 });
+
+test("painted furniture is one piece whatever its colors, each part keeping its own; instanced things stay out of it", () => {
+  const paint = (color: string) => {
+    const m = new THREE.MeshToonMaterial({ color });
+    m.userData.palette = true;
+    return m;
+  };
+  const root = new THREE.Group();
+  const chair = new THREE.Group();
+  root.add(chair);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.1, 0.6), paint("#ff0000"));
+  // Another color, and a geometry with no index: they still join up.
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.5).toNonIndexed(), paint("#0000ff"));
+  const own = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshToonMaterial({ color: "#00ff00" }));
+  chair.add(seat, leg, own);
+  const trees = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), paint("#00ff00"), 3);
+  root.add(trees);
+  mergeStatic([root]);
+  const pieces = merged(root);
+  assert.equal(pieces.length, 1);
+  assert.equal(drawnBy(seat), pieces[0]);
+  assert.equal(drawnBy(leg), pieces[0]);
+  assert.equal(own.visible, true, "a material of its own may be recolored: left alone");
+  assert.equal(trees.visible, true);
+  assert.equal(isMergedPart(trees), false);
+  const c = pieces[0].geometry.attributes.color;
+  assert.deepEqual([c.getX(0), c.getZ(0)], [1, 0]);
+  assert.deepEqual([c.getX(c.count - 1), c.getZ(c.count - 1)], [0, 1]);
+  // Taken apart, each part is its own color again.
+  const blue = leg.material as THREE.MeshToonMaterial;
+  leg.position.y += 1;
+  root.updateMatrixWorld();
+  assert.equal(leg.visible, true);
+  assert.equal(leg.material, blue);
+  assert.equal(blue.color.getHexString(), "0000ff");
+});

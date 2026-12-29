@@ -4,6 +4,7 @@ import type { Idea } from "../../shared/ideas.js";
 import { AGENT_LABELS } from "../../shared/protocol.js";
 import { AGENT_COLOR, STATUS_BULB } from "./characters.js";
 import { wrap } from "./toon.js";
+import { LANES, type Pipeline } from "../../shared/pipeline.js";
 import { TONES, goalProgress, goalStage, type LoopStage, type ProgressState, type Session, clock } from "../../shared/progress.js";
 
 /**
@@ -546,4 +547,120 @@ export function paintIdeaBoard(c: HTMLCanvasElement, ideas: Idea[], thumbs: Map<
     g.font = `800 24px ${F}`;
     g.fillText(`+${ideas.length - cols * rows} more`, W - 14, H - 12);
   }
+}
+
+/** Mission control's wall: the goal end to end — a lane per step, a card per task, and what's holding it up. */
+export function paintPipelineBoard(c: HTMLCanvasElement, p: Pipeline | null, desks: readonly Desk[]): void {
+  const g = c.getContext("2d")!;
+  const w = c.width;
+  const h = c.height;
+  g.fillStyle = "#141937";
+  g.fillRect(0, 0, w, h);
+  g.strokeStyle = "rgba(120,170,255,.07)";
+  g.lineWidth = 2;
+  for (let x = 0; x < w; x += 64) g.strokeRect(x, -2, 64, h + 4);
+  for (let y = 0; y < h; y += 64) g.strokeRect(-2, y, w + 4, 64);
+  g.textBaseline = "middle";
+  if (!p) {
+    g.textAlign = "center";
+    g.fillStyle = "#ffffff";
+    g.font = `900 72px ${F}`;
+    g.fillText("🛰 No goal on the board yet", w / 2, h / 2 - 40);
+    g.fillStyle = "#a9b8f0";
+    g.font = `800 40px ${F}`;
+    g.fillText("Press G to set one: every task shows up here, from to do to shipped", w / 2, h / 2 + 44);
+    return;
+  }
+  const pad = 36;
+  // The goal, and how far along it is.
+  g.textAlign = "left";
+  g.fillStyle = "#ffffff";
+  g.font = `900 54px ${F}`;
+  g.fillText(wrap(g, `${p.stage === "shipped" ? "🚀" : "🎯"} ${p.goal.title}`, w - 620, 1)[0] ?? "", pad, 54);
+  const bw = 400;
+  const bx = w - pad - bw;
+  g.beginPath();
+  g.roundRect(bx, 38, bw, 32, 16);
+  g.fillStyle = "#2a3160";
+  g.fill();
+  if (p.progress > 0) {
+    g.beginPath();
+    g.roundRect(bx, 38, Math.max(32, bw * p.progress), 32, 16);
+    g.fillStyle = "#7cf29a";
+    g.fill();
+  }
+  g.textAlign = "right";
+  g.fillStyle = "#7cf29a";
+  g.font = `900 44px ${F}`;
+  g.fillText(`${Math.round(p.progress * 100)}%`, bx - 20, 56);
+
+  // The lanes.
+  const top = 104;
+  const bottom = h - 100;
+  const gap = 18;
+  const lw = (w - pad * 2 - gap * (LANES.length - 1)) / LANES.length;
+  LANES.forEach((lane, i) => {
+    const x = pad + i * (lw + gap);
+    const cards = p.lanes[lane.id];
+    g.beginPath();
+    g.roundRect(x, top, lw, bottom - top, 20);
+    g.fillStyle = "rgba(255,255,255,.06)";
+    g.fill();
+    g.beginPath();
+    g.roundRect(x, top, lw, 62, [20, 20, 0, 0]);
+    g.fillStyle = lane.color;
+    g.fill();
+    g.textAlign = "left";
+    g.fillStyle = "#1b1d2e";
+    g.font = `900 32px ${F}`;
+    g.fillText(`${lane.icon} ${lane.label}`, x + 18, top + 32);
+    g.textAlign = "right";
+    g.fillText(String(cards.length), x + lw - 20, top + 32);
+    const ch = 96;
+    const room = Math.max(1, Math.floor((bottom - top - 74) / (ch + 10)));
+    const shown = cards.length > room ? cards.slice(0, room - 1) : cards;
+    shown.forEach((k, n) => {
+      const y = top + 74 + n * (ch + 10);
+      g.beginPath();
+      g.roundRect(x + 12, y, lw - 24, ch, 14);
+      g.fillStyle = k.blocked ? "#fff3c4" : "#fffaf3";
+      g.fill();
+      if (k.blocked) {
+        g.lineWidth = 5;
+        g.strokeStyle = "#ffb400";
+        g.stroke();
+      }
+      const worker = desks.find((d) => d.id === k.deskId)?.worker;
+      let tx = x + 28;
+      if (worker) {
+        dot(g, x + 38, y + 32, 11, AGENT_COLOR[worker.agent]);
+        tx += 32;
+      }
+      g.textAlign = "left";
+      g.fillStyle = INK;
+      g.font = `900 28px ${F}`;
+      g.fillText(wrap(g, k.task.title, x + lw - 30 - tx, 1)[0] ?? "", tx, y + 32);
+      g.fillStyle = k.blocked ? "#8a5a00" : MUTED;
+      g.font = `800 23px ${F}`;
+      const mins = k.minutes !== null ? `${k.minutes}m · ` : "";
+      g.fillText(wrap(g, `${mins}${k.note}`, lw - 60, 1)[0] ?? "", x + 28, y + 70);
+    });
+    if (shown.length < cards.length) {
+      g.textAlign = "center";
+      g.fillStyle = "#cdd6f4";
+      g.font = `900 28px ${F}`;
+      g.fillText(`+ ${cards.length - shown.length} more`, x + lw / 2, top + 74 + shown.length * (ch + 10) + 40);
+    }
+  });
+
+  // What's holding it up.
+  const calm = p.bottleneck.kind === "flowing" || p.bottleneck.kind === "shipped";
+  g.beginPath();
+  g.roundRect(pad, h - 82, w - pad * 2, 62, 18);
+  g.fillStyle = calm ? "#1f5f45" : "#ffb400";
+  g.fill();
+  g.textAlign = "left";
+  g.fillStyle = calm ? "#d5ffe6" : "#1b1d2e";
+  g.font = `900 34px ${F}`;
+  g.fillText(wrap(g, `${calm ? "🟢" : "👉"} ${p.bottleneck.text}`, w - pad * 2 - 60, 1)[0] ?? "", pad + 26, h - 50);
 }

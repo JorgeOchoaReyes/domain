@@ -18,6 +18,10 @@ import {
   STREET,
   WALL_HEIGHT,
   WALL_T,
+  WEST,
+  WEST_DOORS,
+  WEST_PASS,
+  WEST_SPLIT_Z,
   WING_ROOMS_Z,
   WORLD_BOUNDS,
   wallRects,
@@ -27,7 +31,8 @@ import {
   FRONT_DOOR_HEIGHT,
   LOBBY_OPENING_HEIGHT,
 } from "../../shared/layout.js";
-import { PALETTE, chair, pendant, plant, type Collider, type LiveBoard } from "./office.js";
+import type { Collider, LiveBoard } from "./office.js";
+import { PALETTE, chair, pendant, plant, puffGeometry } from "./furniture.js";
 import { box, INK, mesh, noOutline, roundedBox, textPlane, toon } from "./toon.js";
 
 /**
@@ -257,6 +262,20 @@ function buildWalls(add: Add, colliders: Collider[]): void {
     sign(add, roomSigns[id], (g.x0 + g.x1) / 2, (id === "lobby" ? LOBBY_OPENING_HEIGHT : DOOR_H) + 0.5, HALL.maxZ - 0.03, Math.PI, 56);
   }
   doorway(FRONT_DOOR, FRONT_DOOR.z, FRONT_DOOR_HEIGHT);
+  // The west wing: a door each to Mission control and the atrium, and the opening between them.
+  const westX = FLOOR.minX - T / 2;
+  for (const [id, g] of Object.entries(WEST_DOORS) as [keyof typeof WEST_DOORS, { z0: number; z1: number }][]) {
+    const w = g.z1 - g.z0;
+    const cz = (g.z0 + g.z1) / 2;
+    add(mesh(box(T, H - DOOR_H - 0.05, w), wallMat, westX, (H + DOOR_H + 0.05) / 2, cz, false));
+    add(mesh(box(T + 0.14, 0.14, w + 0.24), trimMat, westX, DOOR_H + 0.07, cz, false));
+    for (const z of [g.z0, g.z1]) add(mesh(box(T + 0.14, DOOR_H, 0.12), trimMat, westX, DOOR_H / 2, z, false));
+    sign(add, id === "mission" ? "🛰 Mission control" : "🌿 Atrium", FLOOR.minX + 0.03, DOOR_H + 0.5, cz, Math.PI / 2, 52);
+    sign(add, "🖥 Work floor", FLOOR.minX - T - 0.05, DOOR_H + 0.5, cz, -Math.PI / 2, 48);
+  }
+  doorway(WEST_PASS, WEST_SPLIT_Z, LOBBY_OPENING_HEIGHT);
+  sign(add, "🌿 Atrium", (WEST_PASS.x0 + WEST_PASS.x1) / 2, LOBBY_OPENING_HEIGHT + 0.5, WEST_SPLIT_Z - T / 2 - 0.05, Math.PI, 48);
+  sign(add, "🛰 Mission control", (WEST_PASS.x0 + WEST_PASS.x1) / 2, LOBBY_OPENING_HEIGHT + 0.5, WEST_SPLIT_Z + T / 2 + 0.03, 0, 48);
 
   buildOutsideWindows(add);
 }
@@ -271,9 +290,12 @@ function buildOutsideWindows(add: Add): void {
   for (const x of [-15.5, -12, -8.5, -5, -1.5, 7.5, 11, 14.5]) slots.push({ x, z: S, rot: 0 });
   for (const x of [-15, -10, -5, 0, 5, 12, 16]) slots.push({ x, z: N, rot: Math.PI });
   for (const z of [-10, -5, 0, 5, 10, 19, 24]) {
-    slots.push({ x: W, z, rot: -Math.PI / 2 });
+    // (The west wing covers the work floor's side.)
+    if (z > WEST.maxZ) slots.push({ x: W, z, rot: -Math.PI / 2 });
     slots.push({ x: E, z, rot: Math.PI / 2 });
   }
+  for (const x of [-29, -25, -21]) slots.push({ x, z: WEST.minZ - T, rot: Math.PI });
+  for (const z of [-8, -4, 0]) slots.push({ x: WEST.minX - T, z, rot: -Math.PI / 2 });
   const rows = [2.3, 4.75];
   const count = slots.length * rows.length;
   const frames = new THREE.InstancedMesh(box(2.4, 1.8, 0.08), toon("#ffffff"), count);
@@ -317,6 +339,20 @@ function buildRoof(add: Add): void {
   add(mesh(box(w + 0.4, 0.7, 0.2), fascia, cx, H + 0.05, maxZ + 0.1, false));
   add(mesh(box(0.2, 0.7, d + 0.4), fascia, minX - 0.1, H + 0.05, cz, false));
   add(mesh(box(0.2, 0.7, d + 0.4), fascia, maxX + 0.1, H + 0.05, cz, false));
+  // The west wing's: solid over Mission control, a rim round the atrium's glass.
+  const wx0 = WEST.minX - T;
+  const wx1 = minX - 0.2;
+  const wz0 = WEST.minZ - T;
+  const wz1 = WEST.maxZ + T;
+  add(mesh(box(wx1 - wx0 + 0.1, 0.3, WEST_SPLIT_Z + T / 2 - wz0 + 0.1), toon("#9aa3b2"), (wx0 + wx1) / 2 - 0.05, H + 0.2, (wz0 + WEST_SPLIT_Z + T / 2) / 2 - 0.05, false));
+  add(mesh(box(wx1 - wx0 + 0.2, 0.7, 0.2), fascia, (wx0 + wx1) / 2 - 0.1, H + 0.05, wz0 - 0.1, false));
+  add(mesh(box(wx1 - wx0 + 0.2, 0.7, 0.2), fascia, (wx0 + wx1) / 2 - 0.1, H + 0.05, wz1 + 0.1, false));
+  add(mesh(box(0.2, 0.7, wz1 - wz0 + 0.4), fascia, wx0 - 0.1, H + 0.05, (wz0 + wz1) / 2, false));
+  // A dish on Mission control.
+  add(mesh(new THREE.CylinderGeometry(0.09, 0.14, 1.1, 8), toon("#9aa3b2"), -27, H + 0.9, -6));
+  const dish = mesh(new THREE.SphereGeometry(1.1, 22, 8, 0, Math.PI * 2, 0, 1.05), new THREE.MeshToonMaterial({ color: "#eef1f6", gradientMap: gradientMap(), side: THREE.DoubleSide }), -27, H + 2.2, -6);
+  dish.rotation.set(Math.PI - 0.75, 0.5, 0);
+  add(dish);
   // Air handlers on the roof.
   const unit = toon("#c9ced8");
   for (const [x, z] of [
@@ -786,12 +822,38 @@ function buildLobby(add: Add, solid: (x: number, z: number, hw: number, hd: numb
 
 function buildGrounds(add: Add, solid: (x: number, z: number, hw: number, hd: number) => void): (now: number) => void {
   // Grass to the horizon.
-  const grassTex = canvasTexture(128, 128, (g) => {
+  const grassTex = canvasTexture(512, 512, (g) => {
     g.fillStyle = "#8fd16b";
-    g.fillRect(0, 0, 128, 128);
-    g.fillStyle = "#84c85f";
-    for (let i = 0; i < 40; i++) g.fillRect((i * 37) % 128, (i * 71) % 128, 3, 8);
-  }, [120, 120]);
+    g.fillRect(0, 0, 512, 512);
+    // Soft patches of lighter and darker lawn, then blades in little tufts (drawn round the edges too, so it tiles).
+    const at = (i: number, a: number, b: number) => [(i * a + 37) % 512, (i * b + 91) % 512];
+    const tiled = (x: number, y: number, r: number, draw: (x: number, y: number) => void) => {
+      for (const dx of [-512, 0, 512]) for (const dy of [-512, 0, 512]) if (x + dx > -r && x + dx < 512 + r && y + dy > -r && y + dy < 512 + r) draw(x + dx, y + dy);
+    };
+    for (let i = 0; i < 14; i++) {
+      const [x, y] = at(i, 211, 149);
+      g.fillStyle = i % 2 ? "rgba(166,224,126,.4)" : "rgba(118,190,88,.34)";
+      tiled(x, y, 90, (px, py) => {
+        g.beginPath();
+        g.ellipse(px, py, 50 + (i % 4) * 12, 34 + (i % 3) * 10, i, 0, Math.PI * 2);
+        g.fill();
+      });
+    }
+    g.lineWidth = 2.5;
+    g.lineCap = "round";
+    for (let i = 0; i < 120; i++) {
+      const [x, y] = at(i, 157, 283);
+      g.strokeStyle = i % 3 ? "#78bd55" : "#aee486";
+      tiled(x, y, 14, (px, py) => {
+        for (const k of [-1, 0, 1]) {
+          g.beginPath();
+          g.moveTo(px + k * 3, py);
+          g.lineTo(px + k * 6, py - 9 - (k ? 0 : 3));
+          g.stroke();
+        }
+      });
+    }
+  }, [60, 60]);
   const grass = new THREE.Mesh(new THREE.PlaneGeometry(480, 480), mapped(grassTex));
   grass.rotation.x = -Math.PI / 2;
   grass.position.set(0, -0.02, 13);
@@ -1033,15 +1095,15 @@ function buildGrounds(add: Add, solid: (x: number, z: number, hw: number, hd: nu
   // Trees all round, kept off the plaza, paths, pitch and street.
   const trees: [number, number][] = [
     [-36, -22], [-26, -28], [-16, -21], [-6, -27], [24, -22], [34, -27], [-31, -33], [0, -33], [29, -33], [-40, -12],
-    [-24, -10], [-31, -3], [-25, 6], [-33, 14], [-24, 20], [-38, 25], [-28, 28],
+    [-37, -4], [-38, 4], [-37, 17], [-24, 20], [-38, 25], [-28, 28],
     [24, -10], [25, 7], [33, 14], [24, 22], [38, 26], [40, -12], [29, 29],
     [-8, 34], [-9, 44], [14, 33], [15, 47], [34, 34], [38, 46], [-41, 40], [-8, 48.5], [12, 41], [30, 48], [-41, 30],
   ];
-  const trunkGeo = new THREE.CylinderGeometry(0.2, 0.28, 1.8, 8);
+  const trunkGeo = new THREE.LatheGeometry([[0.42, -0.9], [0.27, -0.7], [0.2, -0.2], [0.17, 0.9]].map(([r, y]) => new THREE.Vector2(r, y)), 10);
   const trunks = new THREE.InstancedMesh(trunkGeo, toon(PALETTE.woodDark), trees.length);
-  const canopyGeo = new THREE.IcosahedronGeometry(1, 1);
+  const canopyGeo = puffGeometry(1);
   const canopyMats = [toon("#5fb760"), toon("#3f8f45"), toon("#7cc96b")];
-  const canopies = canopyMats.map((mat) => new THREE.InstancedMesh(canopyGeo, mat, trees.length * 2));
+  const canopies = canopyMats.map((mat) => new THREE.InstancedMesh(canopyGeo, mat, trees.length * 3));
   const counts = [0, 0, 0];
   const q = new THREE.Quaternion();
   const v = new THREE.Vector3();
@@ -1054,13 +1116,16 @@ function buildGrounds(add: Add, solid: (x: number, z: number, hw: number, hd: nu
       [0, 2.6, 0, 1.35],
       [0.6, 2.2, 0.3, 0.95],
       [-0.5, 2.3, -0.3, 1.0],
-      [0.1, 3.3, -0.1, 0.85],
+      [0.1, 3.35, -0.1, 0.85],
+      [-0.1, 2.15, 0.65, 0.8],
+      [0.45, 2.85, -0.55, 0.75],
     ];
     puffs.forEach(([px, py, pz, r], j) => {
-      const which = (i + j) % 3;
+      // Darker underneath, lighter on top, where the sun gets it.
+      const which = py > 3 ? 2 : py < 2.35 ? 1 : 0;
       const im = canopies[which];
-      if (counts[which] >= trees.length * 2) return;
-      m.compose(v.set(x + px * k, py * k, z + pz * k), q.identity(), s.set(r * k, r * k * 0.9, r * k));
+      if (counts[which] >= trees.length * 3) return;
+      m.compose(v.set(x + px * k, py * k, z + pz * k), q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), i + j * 1.7), s.set(r * k, r * k * 0.88, r * k));
       im.setMatrixAt(counts[which]++, m);
     });
     solid(x, z, 0.35 * k, 0.35 * k);

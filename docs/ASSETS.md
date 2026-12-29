@@ -3,6 +3,18 @@
 Almost everything in the office is built in code (`src/client/scene/*.ts`) from
 three.js shapes in the toon look — no files to download or license.
 
+- `toon.ts` — the look: the shading steps, `roundedBox` (bevelled, smooth round
+  the bends), `lathe`, `tube` and `smooth`, and the shader touches every toon
+  material gets (darker toward the floor, a highlight on edges that face up).
+- `furniture.ts` — one of each chair, sofa, table, lamp, plant and tree, used
+  in every room. Improve one there and it improves everywhere.
+- `contact.ts` — the soft shadow where furniture meets the floor, drawn from
+  the boxes you bump into. `sky.ts` — the sky, clouds, hills and stars.
+
+Use colors from `toon(color)`: `mergeStatic.ts` then draws a whole piece of
+furniture as one mesh, whatever its colors, so detail costs triangles, not draw
+calls. Use `toonUnique` for anything whose color changes.
+
 The exceptions are a few models in `src/client/assets/kenney/`, loaded by
 `src/client/scene/props.ts` (the first batch) and `src/client/scene/extras.ts`
 (the second) and drawn in the toon look.

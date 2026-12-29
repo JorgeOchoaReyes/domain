@@ -20,6 +20,11 @@ VITE_SERVER_PORT=8799 npx vite --port 5199 --strictPort &
   recompiles every material and swamps the numbers).
   `window.domain.world.merged` says how the furniture merge went: meshes
   merged, pieces, and any that came apart because something in them moved.
+- `shots.mjs <outDir> [name,name…]` — a picture of each area from the same spot
+  every time, with its draw calls, triangles and median frame time: run it
+  before and after a change to the look. `WHY=1` breaks each down by part of
+  the scene; `TOD=22` sets the hour. Frame times swing by several milliseconds
+  between runs on a laptop: compare a few runs, back to back.
 - `attribute.mjs <file.cpuprofile>` — time per function of our own code.
 - `longest-stretch.mjs <file.cpuprofile>` — what the longest busy stretch was.
 

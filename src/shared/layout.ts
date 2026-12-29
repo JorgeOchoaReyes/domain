@@ -209,6 +209,11 @@ export const BREAK_SPOTS: readonly { x: number; z: number; facing: number }[] = 
   { x: 15.2, z: 2.6, facing: Math.PI / 2 },
   { x: 11.6, z: -2.6, facing: Math.PI / 2 },
   { x: 11.6, z: 0.8, facing: Math.PI / 2 },
+  // Or some air: round the tree in the atrium.
+  { x: -22.4, z: 6.8, facing: -0.9 },
+  { x: -25, z: 5.9, facing: 0 },
+  { x: -27.6, z: 6.6, facing: 0.9 },
+  { x: -22.3, z: 9.6, facing: -Math.PI / 2 },
 ];
 
 /** The lounge in front of the TV. */
@@ -293,12 +298,54 @@ export const PLANTS: readonly (readonly [number, number, number])[] = [
   [-6, -12.2, 1],
 ];
 
-/** Windows on the outside walls: which wall, the center along it, and the width. */
-export const WINDOWS: readonly { wall: "south" | "west"; u: number; width: number }[] = [
-  { wall: "west", u: -9, width: 3 },
-  { wall: "west", u: -3, width: 3 },
-  { wall: "west", u: 3, width: 3 },
+/** The high windows along the work floor's north wall, over the boards (and one full-size, past the gong): center along x, height, size. */
+export const WINDOWS: readonly { x: number; y: number; width: number; height: number }[] = [
+  ...[-15, -11, -7, -3, 1, 5].map((x) => ({ x, y: 5.3, width: 2.8, height: 1.05 })),
+  { x: 15.3, y: 2.3, width: 3, height: 2.2 },
 ];
+
+/**
+ * The west wing, off the work floor's west wall: Mission control to the
+ * north (the pipeline wall, the planning table, the rocket) and the glass
+ * atrium to the south (a tree, a pond, café tables). A door each from the
+ * work floor, and an opening between the two.
+ */
+export const WEST = { minX: -32, maxX: FLOOR.minX - WALL_T, minZ: -11, maxZ: FLOOR.maxZ } as const;
+/** The wall between Mission control and the atrium (its center). */
+export const WEST_SPLIT_Z = 3;
+/** The doors in the work floor's west wall, along z. */
+export const WEST_DOORS = { mission: { z0: -1, z1: 1 }, atrium: { z0: 5.4, z1: 7.4 } } as const;
+/** The opening between Mission control and the atrium, along x. */
+export const WEST_PASS = { x0: -27, x1: -25 } as const;
+/** Windows through the work floor's west wall into the wing, along z. */
+export const WEST_WINDOWS = [
+  { z0: -8.4, z1: -4.4 },
+  { z0: 9.2, z1: 12.2 },
+] as const;
+
+/** Mission control: the pipeline on its north wall, the table to open it at, and the rocket the goal fuels. */
+export const MISSION = {
+  wall: { x: -25.15, y: 2.75, z: WEST.minZ + 0.1, width: 11, height: 4.1 },
+  table: { x: -25.15, z: -4.4, r: 1.25 },
+  /** Where you stand to open the pipeline (E), facing the wall. */
+  spot: { x: -25.15, z: -2.5, facing: Math.PI },
+  r: 2.9,
+  consoles: [
+    { x: -29.6, z: -6.6 },
+    { x: -20.7, z: -6.6 },
+  ],
+  rocket: { x: -30.2, z: 0.6, r: 0.95 },
+} as const;
+
+/** The atrium: the tree in the middle, a pond in the corner, two café tables to work at. */
+export const ATRIUM = {
+  tree: { x: -25, z: 8.8, r: 1.5 },
+  pond: { x: -29.9, z: 11, rx: 1.6, rz: 1.35 },
+  tables: [
+    { x: -29.8, z: 5.6 },
+    { x: -20.6, z: 11 },
+  ],
+} as const;
 
 type Pt = { x: number; z: number };
 /** A point on a walk; `lift` means take the elevator there (a jump to another floor). */
@@ -310,10 +357,10 @@ const DOOR_OUT: Pt = { x: DOOR_X, z: MY_OFFICE.minZ - 1.0 };
 const DOOR_IN: Pt = { x: DOOR_X, z: MY_OFFICE.minZ + 0.9 };
 
 function atDesks(p: Pt): boolean {
-  return p.x < 3.2 && Math.abs(p.z) > 1.6 && Math.abs(p.z) < 7;
+  return p.x < 3.2 && p.x > FLOOR.minX && Math.abs(p.z) > 1.6 && Math.abs(p.z) < 7;
 }
 function atBay(p: Pt): boolean {
-  return p.x < 3.2 && p.z < BAY.lane - 0.3;
+  return p.x < 3.2 && p.x > FLOOR.minX && p.z < BAY.lane - 0.3;
 }
 /** From a bay seat out to its walkway and east to the open floor. */
 function outOfBay(seat: Pt): Pt[] {
@@ -326,6 +373,13 @@ function outOfBay(seat: Pt): Pt[] {
   } else pts.push({ x: seat.x, z: BAY.lane });
   pts.push({ x: 2.4, z: BAY.lane }, { x: 2.4, z: 0.6 });
   return pts;
+}
+/** In the west wing (Mission control or the atrium). */
+export function inWest(p: Pt): boolean {
+  return p.x < FLOOR.minX && p.x > WEST.minX && p.z > WEST.minZ && p.z < WEST.maxZ;
+}
+function inMission(p: Pt): boolean {
+  return p.z < WEST_SPLIT_Z;
 }
 export function inMyOffice(p: Pt): boolean {
   return p.x > MY_OFFICE.minX + 0.1 && p.x < MY_OFFICE.maxX && p.z > MY_OFFICE.minZ + 0.1 && p.z < MY_OFFICE.maxZ;
@@ -423,6 +477,15 @@ function routeGround(from: Pt, to: Pt): Pt[] {
   if (atBay(from)) pts.push(...outOfBay(from), HUB);
   else if (atDesks(from)) pts.push(...outOfPod(from), HUB);
   else if (inMyOffice(from)) pts.push(DOOR_IN, DOOR_OUT);
+  // Out of the west wing, or in: along the aisle between the pods and through the room's door.
+  if (inWest(from)) {
+    if (inWest(to)) return [...(inMission(from) === inMission(to) ? [] : inMission(from) ? WEST_THROUGH : WEST_THROUGH.slice().reverse()), to];
+    pts.push(...toWest(from).reverse());
+    if (!atDesks(to) && !atBay(to)) pts.push(HUB);
+  } else if (inWest(to)) {
+    if (!atDesks(from) && !atBay(from)) pts.push(HUB);
+    return [...pts, ...toWest(to), to];
+  }
 
   if (atBay(to)) {
     if (!atBay(from)) pts.push(HUB);
@@ -445,6 +508,22 @@ function routeGround(from: Pt, to: Pt): Pt[] {
   pts.push(to);
   return pts;
 }
+
+/** From the open floor to a room in the west wing: west along the aisle, down the lane by the wall, in at its door. */
+function toWest(p: Pt): Pt[] {
+  const d = inMission(p) ? WEST_DOORS.mission : WEST_DOORS.atrium;
+  const z = (d.z0 + d.z1) / 2;
+  return [
+    { x: -16, z: 0.6 },
+    { x: -16, z },
+    { x: WEST.maxX - 1.3, z },
+  ];
+}
+/** From Mission control to the atrium, through the opening between them. */
+const WEST_THROUGH: readonly Pt[] = [
+  { x: (WEST_PASS.x0 + WEST_PASS.x1) / 2, z: WEST_SPLIT_Z - 1.2 },
+  { x: (WEST_PASS.x0 + WEST_PASS.x1) / 2, z: WEST_SPLIT_Z + 1.2 },
+];
 
 /** From the open office to the stand-up room: its east door, along the hallway, in at the room's door. */
 const TO_STANDUP: readonly Pt[] = [
@@ -532,6 +611,26 @@ function wallAlongX(z0: number, z1: number, x0: number, x1: number, gaps: readon
   return out;
 }
 
+function wallAlongZ(x0: number, x1: number, z0: number, z1: number, gaps: readonly { z0: number; z1: number }[]): Rect[] {
+  return wallAlongX(x0, x1, z0, z1, gaps.map((g) => ({ x0: g.z0, x1: g.z1 }))).map((r) => ({ minX: r.minZ, maxX: r.maxZ, minZ: r.minX, maxZ: r.maxX }));
+}
+
+/** A wall you can see through but not walk through: solid up to `sill` and from `head` up, glass between. */
+export interface GlassWall extends Rect {
+  sill: number;
+  head: number;
+}
+
+/** The glass: the atrium's south and west sides, and the windows from the work floor into the wing. */
+export function glassWalls(): GlassWall[] {
+  const T = WALL_T;
+  return [
+    { minX: WEST.minX - T, maxX: WEST.maxX, minZ: WEST.maxZ, maxZ: WEST.maxZ + T, sill: 0.45, head: 5.6 },
+    { minX: WEST.minX - T, maxX: WEST.minX, minZ: WEST_SPLIT_Z + T / 2, maxZ: WEST.maxZ, sill: 0.45, head: 5.6 },
+    ...WEST_WINDOWS.map((w) => ({ minX: WEST.maxX, maxX: FLOOR.minX, minZ: w.z0, maxZ: w.z1, sill: 0.9, head: 3.2 })),
+  ];
+}
+
 /**
  * Every full-height wall of the building as a solid box on the floor: the
  * outer walls, the open office's south wall with its two doors, the
@@ -543,11 +642,16 @@ export function wallRects(): Rect[] {
   const T = WALL_T;
   const { minX, maxX, minZ, maxZ } = BUILDING;
   const rects: Rect[] = [
-    // North, west and east outer walls.
+    // North and east outer walls.
     { minX: minX - T, maxX: maxX + T, minZ: minZ - T, maxZ: minZ },
-    { minX: minX - T, maxX: minX, minZ, maxZ },
     { minX: maxX, maxX: maxX + T, minZ, maxZ },
   ];
+  // The west wall, with the wing's doors and windows in it.
+  rects.push(...wallAlongZ(minX - T, minX, minZ, maxZ, [WEST_DOORS.mission, WEST_DOORS.atrium, ...WEST_WINDOWS]));
+  // The west wing's own: north, and west as far as the atrium (which is glass: see glassWalls), and the one between them.
+  rects.push({ minX: WEST.minX - T, maxX: WEST.maxX, minZ: WEST.minZ - T, maxZ: WEST.minZ });
+  rects.push({ minX: WEST.minX - T, maxX: WEST.minX, minZ: WEST.minZ, maxZ: WEST_SPLIT_Z + T / 2 });
+  rects.push(...wallAlongX(WEST_SPLIT_Z - T / 2, WEST_SPLIT_Z + T / 2, WEST.minX, WEST.maxX, [WEST_PASS]));
   rects.push(...wallAlongX(FLOOR.maxZ, FLOOR.maxZ + T, minX, maxX, OFFICE_HALL_DOORS));
   rects.push(...wallAlongX(HALL.maxZ, HALL.maxZ + T, minX, maxX, Object.values(ROOM_DOORS)));
   for (const x of PARTITIONS_X) rects.push({ minX: x - T / 2, maxX: x + T / 2, minZ: WING_ROOMS_Z, maxZ });
@@ -555,7 +659,7 @@ export function wallRects(): Rect[] {
   return rects;
 }
 
-export type RoomId = "office" | "floor" | "hall" | "kitchen" | "standup" | "lobby" | "game" | "outside" | "library" | "lounge2" | "gym" | "team";
+export type RoomId = "office" | "floor" | "hall" | "kitchen" | "standup" | "lobby" | "game" | "mission" | "atrium" | "outside" | "library" | "lounge2" | "gym" | "team";
 
 export interface RoomDef extends Rect {
   id: RoomId;
@@ -574,6 +678,8 @@ export const ROOMS: readonly RoomDef[] = [
   { id: "standup", name: "Stand-up room", icon: "☀️", color: "#ffe29a", minX: PARTITIONS_X[0], maxX: PARTITIONS_X[1], minZ: WING_ROOMS_Z, maxZ: BUILDING.maxZ },
   { id: "lobby", name: "Lobby", icon: "🛎", color: "#cde7ff", minX: PARTITIONS_X[1], maxX: PARTITIONS_X[2], minZ: WING_ROOMS_Z, maxZ: BUILDING.maxZ },
   { id: "game", name: "Game room", icon: "🕹", color: "#c3b5ff", minX: PARTITIONS_X[2], maxX: BUILDING.maxX, minZ: WING_ROOMS_Z, maxZ: BUILDING.maxZ },
+  { id: "mission", name: "Mission control", icon: "🛰", color: "#a9b8f0", minX: WEST.minX, maxX: FLOOR.minX, minZ: WEST.minZ, maxZ: WEST_SPLIT_Z },
+  { id: "atrium", name: "Atrium", icon: "🌿", color: "#b7e4c7", minX: WEST.minX, maxX: FLOOR.minX, minZ: WEST_SPLIT_Z, maxZ: WEST.maxZ },
   { id: "library", name: "Floor 2 · Library", icon: "📚", color: "#d9c5a0", minX: 62, maxX: 74, minZ: -14, maxZ: 14 },
   { id: "lounge2", name: "Floor 2 · Lounge", icon: "🎹", color: "#f7c6d9", minX: 74, maxX: 86, minZ: -14, maxZ: 14 },
   { id: "gym", name: "Floor 2 · Gym", icon: "🏋️", color: "#bfe6ff", minX: 86, maxX: 98, minZ: -14, maxZ: 14 },
@@ -588,6 +694,7 @@ export function roomAt(x: number, z: number): RoomDef {
 }
 export function isIndoors(x: number, z: number): boolean {
   if (x >= 62 && x <= 98 && z >= -14 && z <= 14) return true;
+  if (x >= WEST.minX && x <= FLOOR.minX && z >= WEST.minZ && z <= WEST.maxZ) return true;
   const team = teamFloorIndex(x);
   if (team >= 0) {
     const r = teamFloorRect(team);
@@ -730,6 +837,11 @@ export function cameraOccluders(): Box3D[] {
   for (const [id, g] of Object.entries(ROOM_DOORS)) header(g, HALL.maxZ, HALL.maxZ + T, id === "lobby" ? LOBBY_OPENING_HEIGHT : DOOR_HEIGHT);
   header(FRONT_DOOR, BUILDING.maxZ, BUILDING.maxZ + T, FRONT_DOOR_HEIGHT);
   boxes.push({ minX: BUILDING.minX - T, maxX: BUILDING.maxX + T, minZ: BUILDING.minZ - T, maxZ: BUILDING.maxZ + T, minY: WALL_HEIGHT, maxY: WALL_HEIGHT + 0.6 });
+  // The west wing: over its doors, its glass (the camera may look through, not sit in the frame) and its roof.
+  for (const g of Object.values(WEST_DOORS)) boxes.push({ minX: WEST.maxX, maxX: FLOOR.minX, minZ: g.z0, maxZ: g.z1, minY: DOOR_HEIGHT, maxY: WALL_HEIGHT });
+  header(WEST_PASS, WEST_SPLIT_Z - T / 2, WEST_SPLIT_Z + T / 2, LOBBY_OPENING_HEIGHT);
+  for (const { sill, head, ...r } of glassWalls()) boxes.push({ ...r, minY: 0, maxY: sill }, { ...r, minY: head, maxY: WALL_HEIGHT });
+  boxes.push({ minX: WEST.minX - T, maxX: WEST.maxX, minZ: WEST.minZ - T, maxZ: WEST.maxZ + T, minY: WALL_HEIGHT, maxY: WALL_HEIGHT + 0.6 });
   const a = FRONT_AWNING;
   boxes.push({ minX: a.minX, maxX: a.maxX, minZ: a.minZ, maxZ: a.maxZ, minY: a.y - a.thick / 2, maxY: a.y + a.thick / 2 });
   return boxes;
@@ -826,6 +938,8 @@ export const MORE_PLACES: readonly { id: string; label: string; icon: string; x:
   { id: "teamfloor", label: "Floor 3 — the team floor (16 more desks)", icon: "🧑‍💻", ...TEAM_ARRIVE },
   // Floors 4 and up: fast travel lists them once they're open (see openTeamFloors).
   ...Array.from({ length: TEAM_FLOORS - 1 }, (_, i) => ({ id: `teamfloor${i + 4}`, label: `Floor ${i + 4} — another team floor (16 more desks)`, icon: "🧑‍💻", ...teamArrive(i + 1) })),
+  { id: "mission", label: "Mission control (the pipeline)", icon: "🛰", ...MISSION.spot },
+  { id: "atrium", label: "Atrium", icon: "🌿", x: -20.4, z: 6.4, facing: -Math.PI / 2 },
   { id: "track", label: "Running track", icon: "🏃", x: TRACK.x, z: TRACK.z + TRACK.rz + 1.6, facing: Math.PI },
   { id: "campfire", label: "Campfire", icon: "🔥", x: CAMPFIRE.x, z: CAMPFIRE.z + 3.6, facing: Math.PI },
   { id: "garden", label: "Garden", icon: "🌻", ...GARDEN.spot },
@@ -863,6 +977,12 @@ export const WORK_SPOTS: readonly WorkSpot[] = [
     label: "a kitchen table",
     sit: { x: t.x, z: t.z + 1.0, facing: Math.PI },
     laptop: { x: t.x, y: 0.78, z: t.z + 0.38, rotY: 0 },
+  })),
+  ...ATRIUM.tables.map((t, i) => ({
+    id: `atrium-${i}`,
+    label: "a table in the atrium",
+    sit: { x: t.x, z: t.z + 1.0, facing: Math.PI },
+    laptop: { x: t.x, y: 0.78, z: t.z + 0.36, rotY: 0 },
   })),
   ...PICNIC.map((p, i) => ({
     id: `picnic-${i}`,
