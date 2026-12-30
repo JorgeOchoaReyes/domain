@@ -2319,6 +2319,7 @@ function talkKey(): void {
   const w = desk?.worker;
   if (!desk || !w) {
     if (guestRole() === "visitor") hud.toast("You're visiting: only the team can talk to the workers", "note");
+    else if ((world.nearestDesk(player.position.x, player.position.z)?.dist ?? 99) <= INTERACT_RADIUS) hud.toast("This one's off the clock: press E to put it to work, then you can talk", "note");
     return;
   }
   const deskId = desk.id;
@@ -2502,7 +2503,7 @@ function hintWork(): string | null {
     if (desk?.worker) {
       return `<span class="title">${AGENT_LABELS[desk.worker.agent]}</span> <span class="cost">${desk.worker.activity}</span> <span class="key">E</span> Open terminal${guestRole() === "visitor" ? "" : ` <span class="key">X</span> Talk`}`;
     }
-    if (desk) return `<span class="title">🪑 ${desk.label}</span> <span class="key">E</span> Hire a worker`;
+    if (desk) return `<span class="title">🪑 ${desk.label}</span> <span class="cost">free, off the clock</span> <span class="key">E</span> Put it to work`;
   }
   return null;
 }

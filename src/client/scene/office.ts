@@ -61,6 +61,9 @@ export interface LiveBoard {
   faces?: THREE.Mesh[];
 }
 
+/** How high a worker sits. */
+export const SEAT_Y = 0.46;
+
 /** What a desk gives the world: where its laptop, worker and "+" go. */
 export interface DeskView {
   def: DeskDef;
@@ -68,6 +71,8 @@ export interface DeskView {
   laptopAnchor: THREE.Object3D;
   seatAnchor: THREE.Object3D;
   vacancy: THREE.Group;
+  /** Who sits here while nobody's hired for it (put there by the world). */
+  colleague?: THREE.Group;
   /** Where the worker's name goes, by the cubicle's doorway (see setNameplate). */
   plate: THREE.Group;
 }
@@ -333,12 +338,13 @@ function buildDesk(def: DeskDef, index: number): DeskView {
 
   // The worker sits on the chair facing the desk.
   const seatAnchor = new THREE.Object3D();
-  seatAnchor.position.set(0, 0.4, 0.93);
+  seatAnchor.position.set(0, SEAT_Y, 0.93);
   seatAnchor.rotation.y = Math.PI;
   seatAnchor.scale.setScalar(0.82);
   group.add(seatAnchor);
 
-  const ch = chair(PALETTE.chairs[index % PALETTE.chairs.length]);
+  // A low back: the robots are short, and you should see who's in from behind.
+  const ch = chair(PALETTE.chairs[index % PALETTE.chairs.length], 0.26);
   ch.position.set(0, 0, 0.9);
   group.add(ch);
 

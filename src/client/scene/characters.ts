@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { AgentKind, Look, WorkerStatus } from "../../shared/protocol.js";
 import { defaultLook, type CharacterLook } from "../../shared/team.js";
 import { AGENT_LABELS, HAIR_COLORS, SHIRT_COLORS, SKIN_TONES, doingLabel } from "../../shared/protocol.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { cardSprite, disposeSprite, INK, lathe, mesh, textSprite, tone, toon, toonUnique } from "./toon.js";
 
 /**
@@ -289,6 +290,8 @@ const GOLD = "#c9a24d";
 const SHELL = new THREE.MeshStandardMaterial({ color: "#efebe3", roughness: 0.32, metalness: 0 });
 const GLASS = new THREE.MeshStandardMaterial({ color: "#101214", roughness: 0.08, metalness: 0.2 });
 const RUBBER = new THREE.MeshStandardMaterial({ color: "#2a2927", roughness: 0.7 });
+/** Every painted part of a still robot, its colors in its vertices. */
+const PAINTED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 });
 const LED = new THREE.MeshBasicMaterial({ color: "#d9f6ff" });
 
 export class Bot {
@@ -356,6 +359,36 @@ export class Bot {
       foot.rotation.x = Math.PI / 2;
       this.feet.push(foot);
     }
+  }
+
+  /**
+   * A look as a few still pieces (everything painted, the glass, the lights):
+   * a robot is twenty-odd meshes, too many to have one sitting at every free desk.
+   */
+  static still(look: CharacterLook): { geometry: THREE.BufferGeometry; material: THREE.Material }[] {
+    const bot = new Bot("claude", look);
+    bot.bulb.color.set(STATUS_BULB.booting);
+    bot.root.updateMatrixWorld(true);
+    const by = new Map<THREE.Material, THREE.BufferGeometry[]>([[PAINTED, []], [GLASS, []], [LED, []]]);
+    bot.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const own = m.material as THREE.MeshStandardMaterial;
+      const material = own === (GLASS as THREE.Material) || own === (LED as unknown) ? own : PAINTED;
+      const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", src.attributes.position);
+      g.setAttribute("normal", src.attributes.normal);
+      if (material === PAINTED) {
+        const n = src.attributes.position.count;
+        const c = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) own.color.toArray(c, i * 3);
+        g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+      }
+      by.get(material)!.push(g.applyMatrix4(m.matrixWorld));
+    });
+    bot.dispose();
+    return [...by].filter(([, gs]) => gs.length).map(([material, gs]) => ({ material, geometry: mergeGeometries(gs) }));
   }
 
   /** The key a look builds to; a bot whose key differs needs rebuilding. */
@@ -604,3 +637,34 @@ const CHIP: Record<WorkerStatus, [string, string, string]> = {
   done: ["✅ DONE", STATUS_BULB.done, INK],
   asleep: ["💤 ASLEEP", STATUS_BULB.asleep, "#ffffff"],
 };
+
+/** The off-duty colleagues' looks: which one sits where goes by the desk, so it's always the same one. */
+const COLLEAGUES: readonly CharacterLook[] = [
+  { color: "#5b8fa8", face: "smile", hat: "headphones", accessory: "none" },
+  { color: "#c4785a", face: "grin", hat: "none", accessory: "glasses" },
+  { color: "#7f9a6b", face: "sleepy", hat: "beanie", accessory: "none" },
+  { color: "#7d6a9c", face: "wink", hat: "cap", accessory: "none" },
+  { color: "#c99a3e", face: "smile", hat: "headset", accessory: "badge" },
+  { color: "#6d7f8c", face: "cool", hat: "none", accessory: "bowtie" },
+  { color: "#b5656b", face: "smile", hat: "none", accessory: "scarf" },
+];
+const baked = new Map<number, ReturnType<typeof Bot.still>>();
+
+/**
+ * Someone in the chair of a desk nobody's been hired for: a robot off the
+ * clock. Only a figure — no agent runs, so it costs nothing — until you put
+ * it to work.
+ */
+export function colleague(index: number): THREE.Group {
+  const k = (index * 3) % COLLEAGUES.length;
+  let parts = baked.get(k);
+  if (!parts) baked.set(k, (parts = Bot.still(COLLEAGUES[k])));
+  const g = new THREE.Group();
+  for (const p of parts) {
+    const m = new THREE.Mesh(p.geometry, p.material);
+    m.castShadow = p.material === PAINTED;
+    m.receiveShadow = m.castShadow;
+    g.add(m);
+  }
+  return g;
+}

@@ -40,8 +40,8 @@ export function shade(color: string, k: number): string {
 // Seats
 // ---------------------------------------------------------------------------
 
-/** An office chair: a contoured seat and back, armrests, a gas lift and five feet on casters. */
-export function chair(color: string): THREE.Group {
+/** An office chair: a contoured seat and back, armrests, a gas lift and five feet on casters. `tall`: how high its back is. */
+export function chair(color: string, tall = 0.6): THREE.Group {
   const g = new THREE.Group();
   const cloth = toon(color);
   const shell = toon(shade(color, 0.72));
@@ -58,9 +58,9 @@ export function chair(color: string): THREE.Group {
     m.rotation.x = Math.PI / 2;
     back.add(m);
   };
-  slab(0.56, 0.6, 0.05, 0.16, shell, 0.3, 0.045);
-  slab(0.52, 0.56, 0.09, 0.16, cloth, 0.3, 0);
-  slab(0.4, 0.14, 0.06, 0.06, toon(shade(color, 1.18)), 0.16, -0.045);
+  slab(0.56, tall, 0.05, Math.min(0.16, tall * 0.45), shell, tall / 2, 0.045);
+  slab(0.52, tall - 0.04, 0.09, Math.min(0.16, tall * 0.4), cloth, tall / 2, 0);
+  if (tall > 0.4) slab(0.4, 0.14, 0.06, 0.06, toon(shade(color, 1.18)), 0.16, -0.045);
   back.add(mesh(box(0.1, 0.3, 0.04), dark, 0, -0.06, 0.08, false));
   g.add(back);
   for (const s of [-1, 1]) {

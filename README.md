@@ -336,8 +336,9 @@ small tasks from autopilot.
 
 ## The office
 
-- **Desk pods** on the west side. A green **+** marks a free desk: press **E**
-  there to hire. Each worker's card says what it's doing, its task's clock and
+- **Desk pods** on the west side. Every desk is a cubicle
+  with someone in it. A **+** over their head means they're off the clock (no
+  agent runs, so it costs nothing): press **E** to put one to work. Each worker's card says what it's doing, its task's clock and
   model, and its antenna light shows its status (yellow working, red needs you,
   purple presenting).
 - **Boards** along the north wall: **Workers**, **Up next** (the line for your
@@ -776,9 +777,9 @@ back**, same agent, model, permissions and character.
 
 ### ☕ Waiting, and breaks
 
-A worker with nothing to do walks to the **stand-up room** and waits round the
-circle for a task (its card says so) — press **E** by it to hand it one. Now
-and then it takes a short break round the lounge, in the atrium or at the game
+A worker with nothing to do stays in its cubicle. Go to the **stand-up room**
+and the free ones come over and wait round the circle for a task (their cards
+say so) — press **E** by one to hand it over. Now and then it takes a short break round the lounge, in the atrium or at the game
 room's pool table (where it shoots while nobody else is playing), and it walks back to its
 desk the moment there's work. It's only them walking about: no agent is doing
 anything, so it costs nothing.

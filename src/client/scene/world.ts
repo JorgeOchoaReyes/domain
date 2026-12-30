@@ -39,7 +39,7 @@ import {
   route,
   seesAcrossHall,
 } from "../../shared/layout.js";
-import { Bot, Person } from "./characters.js";
+import { Bot, colleague, Person } from "./characters.js";
 import { Laptop } from "./laptop.js";
 import { paintMonitorWall, stepCamera, type WallView } from "./monitorwall.js";
 
@@ -54,7 +54,7 @@ type HallRoom = keyof typeof HALL_ROOMS;
 
 /** How long each camera stays up when the monitor wall cycles. */
 const CCTV_CYCLE_MS = 8000;
-import { buildOffice, setNameplate, type Collider, type LiveBoard, type Office } from "./office.js";
+import { SEAT_Y, buildOffice, setNameplate, type Collider, type LiveBoard, type Office } from "./office.js";
 import { buildRooms, type Rooms } from "./rooms.js";
 import { buildGameRoom, type GameRoom } from "./gameroom.js";
 import { listenToStudio, studioPlaced } from "./studio.js";
@@ -677,6 +677,9 @@ export class World {
       const view = this.office.desks.get(desk.id);
       if (view) {
         view.vacancy.visible = !desk.worker;
+        // Someone's always in: a colleague off the clock, until this desk has a worker of its own.
+        if (!desk.worker && !view.colleague) view.seatAnchor.add((view.colleague = colleague(Number(desk.id.replace(/\D/g, "")) || 0)));
+        if (view.colleague) view.colleague.visible = !desk.worker;
         setNameplate(view, desk.worker ? (desk.worker.identity?.name ?? AGENT_LABELS[desk.worker.agent]) : null);
       }
       const laptop = this.laptops.get(desk.id);
@@ -699,7 +702,9 @@ export class World {
     }
 
     const seen = new Set<string>();
-    // Who's free (idle, no task, not in line): they wait at the stand-up for a task, in a ring.
+    // Who's free (idle, no task, not in line): in their cubicles — or, while you're in the
+    // stand-up room, there in a ring, waiting for a task.
+    const gather = roomAt(this.player.position.x, this.player.position.z).id === "standup";
     const hasTask = (id: string) => this.progress?.goals.some((g) => g.tasks.some((t) => t.deskId === id && t.status !== "done")) ?? false;
     const freeIds = desks.filter((d) => d.worker?.status === "idle" && !hasTask(d.id) && !spots.has(d.id)).map((d) => d.id);
     this.waitingAt.clear();
@@ -718,8 +723,8 @@ export class World {
       if (!def) continue;
       const seat = deskSeat(def, 0.93);
       const atDesk = { x: seat.x, z: seat.z, facing: def.rotY + Math.PI, seated: true, key: "desk" };
-      // Nothing to do: off to the stand-up to wait for a task (back to its desk the moment
-      // there's work), with a short break round the lounge now and then.
+      // Nothing to do: at its desk (or over to the stand-up when you are), with a short break
+      // round the lounge now and then, and back the moment there's work.
       const free = freeIds.includes(desk.id);
       const now = performance.now();
       if (!free) this.idleSince.delete(desk.id);
@@ -732,7 +737,7 @@ export class World {
           // Round the lounge, or a game of pool.
           const i = (n + Math.floor(now / 45_000)) % (BREAK_SPOTS.length + POOL.spots.length);
           dest = i < BREAK_SPOTS.length ? { ...BREAK_SPOTS[i], seated: false, key: `break-${i}` } : { ...POOL.spots[i - BREAK_SPOTS.length], seated: false, key: `pool-${i - BREAK_SPOTS.length}` };
-        } else {
+        } else if (gather) {
           const at = freeIds.indexOf(desk.id);
           const s = waitSpot(at);
           dest = { ...s, seated: false, key: `wait-${at}` };
@@ -1041,14 +1046,14 @@ export class World {
       }
       const root = view.bot.root;
       root.position.copy(view.pos);
-      root.position.y = view.seated ? 0.4 : 0;
+      root.position.y = view.seated ? SEAT_Y : 0;
       // At its desk it gets up and steps out from behind its chair to talk (the chair's back would hide it).
       const up = view.seated && deskId === this.talkingTo ? 1 : 0;
       view.up = view.seated ? view.up + (up - view.up) * (1 - Math.exp(-dt * 7)) : 0;
       if (view.up > 0.002) {
         root.position.x -= Math.sin(view.dest.facing) * STAND_BACK * view.up;
         root.position.z -= Math.cos(view.dest.facing) * STAND_BACK * view.up;
-        root.position.y = 0.4 * (1 - view.up);
+        root.position.y = SEAT_Y * (1 - view.up);
       }
       root.rotation.y = view.facing;
       const desk = this.desks.find((d) => d.id === deskId);
@@ -1068,8 +1073,21 @@ export class World {
     const p = this.player.position;
     for (const [id, view] of this.office.desks) {
       if (view.vacancy.visible) {
-        view.vacancy.position.y = 1.38 + bob;
+        // The + floats over its head.
+        view.vacancy.position.set(0, 1.68 + bob, 0.93);
+        view.vacancy.scale.setScalar(THREE.MathUtils.clamp(Math.hypot(view.def.x - p.x, view.def.z - p.z) - 1.9, 0.001, 0.75));
         view.vacancy.rotation.y += dt * 1.5;
+        if (view.colleague) {
+          // Breathing, and rocking a little in its chair: each in its own time.
+          const t = now * 0.001 + view.def.x * 1.7 + view.def.z;
+          view.colleague.position.y = Math.sin(t * 1.9) * 0.012;
+          // Come close and it swivels round to see who it is.
+          const seat = deskSeat(view.def, 0.93);
+          const dx = p.x - seat.x;
+          const dz = p.z - seat.z;
+          const look = Math.hypot(dx, dz) < 3.4 ? Math.atan2(dx, dz) - view.def.rotY - Math.PI : Math.sin(t * 0.45) * 0.16;
+          view.colleague.rotation.y = turnToward(view.colleague.rotation.y, look, dt * 5);
+        }
       }
       const near = Math.hypot(view.def.x - p.x, view.def.z - p.z) < 9;
       this.laptops.get(id)?.update(now, near);
@@ -1626,7 +1644,7 @@ function skateboard(): THREE.Group {
   return g;
 }
 
-/** Free workers wait at the stand-up most of the time, and take a break for part of each cycle. */
+/** Free workers are at their desks most of the time, and take a break for part of each cycle. */
 const WAIT_CYCLE_MS = 6 * 60_000;
 const BREAK_MS = 90_000;
 

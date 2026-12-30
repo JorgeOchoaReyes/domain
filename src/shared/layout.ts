@@ -183,7 +183,7 @@ export function deskSeat(desk: { x: number; z: number; rotY: number }, offset = 
  * sits back to back), one each side (shared with the neighbour), and two short
  * ones at the front with a doorway between. Low enough to see over standing up.
  */
-export const CUBICLE = { depth: 1.45, door: 1.2, spine: 1.5, wall: 1.32, thick: 0.05, lane: 2.05 } as const;
+export const CUBICLE = { depth: 1.45, door: 1.2, spine: 1.75, wall: 1.6, thick: 0.05, lane: 2.05 } as const;
 
 export interface CubiclePanel {
   kind: "spine" | "side" | "front";
