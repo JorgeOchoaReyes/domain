@@ -385,6 +385,10 @@ function freePort(preferred: number): Promise<number> {
   return tryPort(preferred).then((p) => p ?? tryPort(0).then((q) => q ?? preferred));
 }
 
+// On a computer with two graphics cards, Windows gives the app the weak one (the one the
+// screen hangs off), and the office stutters. Ask for the strong one.
+app.commandLine.appendSwitch("force_high_performance_gpu");
+
 // One office at a time: opening the app again brings the open window forward.
 if (!app.requestSingleInstanceLock()) {
   app.quit();

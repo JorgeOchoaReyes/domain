@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import "./fastMatrices.js";
+import { markStill, unmarkStill } from "./fastMatrices.js";
 
 /**
  * Static furniture, drawn in far fewer pieces. The office is thousands of
@@ -153,6 +153,7 @@ function comeApart(c: Chunk, why: THREE.Object3D): void {
     c.mesh.geometry.dispose();
   });
   for (const p of c.parts) {
+    unmarkStill(p.mesh);
     const m = p.mesh as THREE.Mesh & Watched;
     delete (m as { visible?: boolean }).visible;
     delete (m as { material?: THREE.Material }).material;
@@ -316,6 +317,19 @@ export function mergeStatic(roots: THREE.Object3D[], pinned: Set<THREE.Object3D>
       mergeStats.meshes += list.length;
     }
   }
+  for (const root of roots) for (const child of root.children) findStill(child, pinned, rootSet);
+}
+
+/** Mark the biggest subtrees that are nothing but merged originals (and the groups holding them). Returns whether this is one. */
+function findStill(o: THREE.Object3D, pinned: Set<THREE.Object3D>, roots: Set<THREE.Object3D>): boolean {
+  const plain = !pinned.has(o) && !roots.has(o) && !o.userData.dynamic && (isMergedPart(o) || (o.children.length > 0 && (o.type === "Group" || o.type === "Object3D")));
+  const still = o.children.map((c) => findStill(c, pinned, roots));
+  if (plain && still.every(Boolean)) {
+    // Something hung on it later may move.
+    o.addEventListener("childadded", () => unmarkStill(o));
+    return markStill(o), true;
+  }
+  return false;
 }
 
 /**

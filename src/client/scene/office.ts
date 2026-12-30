@@ -3,7 +3,9 @@ import {
   BOARDS,
   CLUSTER_X,
   DESKS,
+  CUBICLE,
   DESK_SIZE,
+  cubiclePanels,
   ELEVATOR,
   FLOOR,
   GONG,
@@ -66,6 +68,8 @@ export interface DeskView {
   laptopAnchor: THREE.Object3D;
   seatAnchor: THREE.Object3D;
   vacancy: THREE.Group;
+  /** Where the worker's name goes, by the cubicle's doorway (see setNameplate). */
+  plate: THREE.Group;
 }
 
 export interface Office {
@@ -97,8 +101,11 @@ export function buildOffice(): Office {
 
   // --- desks ----------------------------------------------------------------
   const desks = new Map<string, DeskView>();
+  /** Panels already up: neighbours share theirs. */
+  const panels = new Set<string>();
   DESKS.forEach((def, i) => {
     const view = buildDesk(def, i);
+    colliders.push(...buildCubicle(view, i, panels));
     desks.set(def.id, view);
     add(view.group);
     solid(def.x, def.z, DESK_SIZE.width / 2, DESK_SIZE.depth / 2);
@@ -342,7 +349,148 @@ function buildDesk(def: DeskDef, index: number): DeskView {
   vacancy.position.set(0, height + 0.5, 0.2);
   group.add(vacancy);
 
-  return { def, group, laptopAnchor, seatAnchor, vacancy };
+  const plate = new THREE.Group();
+  plate.position.set(-(width / 2 + CUBICLE.door / 2) / 2, CUBICLE.wall - 0.2, CUBICLE.depth + CUBICLE.thick / 2 + 0.012);
+  group.add(plate);
+
+  return { def, group, laptopAnchor, seatAnchor, vacancy, plate };
+}
+
+/** The panels' fabric, a color per pod. */
+const FABRICS = ["#8fa39a", "#c2a27c", "#8d9db0", "#b98f80"];
+
+/**
+ * The cubicle round a desk: fabric panels with a walnut cap, a shelf of books,
+ * and what its worker has pinned up. Returns the new panels' footprints.
+ */
+function buildCubicle(view: DeskView, index: number, up: Set<string>): Collider[] {
+  const { def, group } = view;
+  const s = Math.cos(def.rotY) < 0 ? -1 : 1;
+  const fabric = surface("rough_linen", 0.5, { tint: FABRICS[Math.floor(index / 4) % FABRICS.length], roughness: 1, bump: 1.2 });
+  const wood = surface("walnut_veneer", 1.1, { roughness: 0.45 });
+  const own: Collider[] = [];
+  /** Panels stay put when the camera's behind them (see World.collectOccludable). */
+  const put = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, shadow = true) => {
+    const m = mesh(geo, mat, x, y, z, shadow);
+    m.userData.keep = true;
+    group.add(m);
+  };
+  for (const p of cubiclePanels(def)) {
+    const cx = (p.minX + p.maxX) / 2;
+    const cz = (p.minZ + p.maxZ) / 2;
+    const key = `${p.kind}|${cx.toFixed(2)}|${cz.toFixed(2)}`;
+    if (up.has(key)) continue;
+    up.add(key);
+    const w = p.maxX - p.minX;
+    const d = p.maxZ - p.minZ;
+    const x = s * (cx - def.x);
+    const z = s * (cz - def.z);
+    put(slab(w, p.height - 0.1, d), fabric, x, 0.08 + (p.height - 0.1) / 2, z);
+    put(slab(w + 0.02, 0.035, d + 0.02), wood, x, p.height, z, false);
+    put(slab(Math.max(0.03, w - 0.02), 0.08, Math.max(0.03, d - 0.02)), wood, x, 0.04, z, false);
+    own.push({ minX: p.minX, maxX: p.maxX, minZ: p.minZ, maxZ: p.maxZ });
+  }
+  // A shelf on the right-hand wall, with a few books.
+  const wallX = DESK_SIZE.width / 2 - CUBICLE.thick / 2;
+  group.add(mesh(slab(0.2, 0.025, 0.7), wood, wallX - 0.1, 1.06, 0.1, false));
+  if (index % 4 !== 3) {
+    const b = books(index + 5);
+    b.position.set(wallX - 0.11, 1.073, 0.02 + (index % 3) * 0.1);
+    b.rotation.y = -Math.PI / 2;
+    b.scale.setScalar(0.72);
+    group.add(b);
+  }
+  // Papers pinned to the panel over the desk.
+  const pinned = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.42), pinup(index % 4));
+  pinned.position.set(index % 2 ? 0.62 : 0.58, 1.2, -DESK_SIZE.depth / 2 + CUBICLE.thick / 2 + 0.006);
+  group.add(pinned);
+  return own;
+}
+
+const pinups: THREE.Material[] = [];
+/** What's pinned up in a cubicle: a calendar, a chart, notes, a postcard — a few arrangements, shared. */
+function pinup(kind: number): THREE.Material {
+  if (pinups[kind]) return pinups[kind];
+  const c = document.createElement("canvas");
+  c.width = 310;
+  c.height = 210;
+  const g = c.getContext("2d")!;
+  const paper = (x: number, y: number, w: number, h: number, tilt: number, color: string, draw?: () => void) => {
+    g.save();
+    g.translate(x + w / 2, y + h / 2);
+    g.rotate(tilt);
+    g.translate(-w / 2, -h / 2);
+    g.fillStyle = "rgba(38,36,31,.22)";
+    g.fillRect(2, 3, w, h);
+    g.fillStyle = color;
+    g.fillRect(0, 0, w, h);
+    draw?.();
+    g.fillStyle = "#b8502f";
+    g.beginPath();
+    g.arc(w / 2, 7, 4, 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  };
+  const lines = (w: number, n: number, y0: number) => {
+    g.fillStyle = "#8b857a";
+    for (let i = 0; i < n; i++) g.fillRect(10, y0 + i * 12, (w - 20) * (i % 3 === 2 ? 0.6 : 1), 3);
+  };
+  const calendar = () => {
+    g.fillStyle = "#b8502f";
+    g.fillRect(0, 0, 112, 22);
+    for (let r = 0; r < 5; r++)
+      for (let d = 0; d < 7; d++) {
+        g.fillStyle = r * 7 + d === 16 ? "#e3b34c" : "#d8d2c4";
+        g.fillRect(8 + d * 14, 32 + r * 15, 11, 11);
+      }
+  };
+  const chart = () => {
+    [30, 46, 38, 62, 78].forEach((h, i) => {
+      g.fillStyle = i === 4 ? "#4f8a66" : "#a9c3cc";
+      g.fillRect(12 + i * 19, 100 - h, 13, h);
+    });
+  };
+  const postcard = () => {
+    g.fillStyle = "#a9c9d8";
+    g.fillRect(6, 6, 104, 64);
+    g.fillStyle = "#6f8a6a";
+    g.beginPath();
+    g.moveTo(6, 70);
+    g.lineTo(42, 28);
+    g.lineTo(66, 54);
+    g.lineTo(84, 36);
+    g.lineTo(110, 70);
+    g.fill();
+  };
+  if (kind % 2 === 0) paper(14, 16, 112, 112, -0.03, "#fbf8f1", calendar);
+  else paper(14, 26, 112, 112, 0.03, "#fbf8f1", chart);
+  if (kind < 2) paper(150, 22, 116, 78, 0.05, "#fbf8f1", postcard);
+  else paper(152, 14, 96, 122, 0.03, "#fbf8f1", () => lines(96, 8, 22));
+  paper(166, 124, 62, 58, -0.06, "#f0d264", () => lines(62, 3, 20));
+  if (kind !== 1) paper(238, 118, 60, 58, 0.07, kind === 2 ? "#bcd3b4" : "#e9b8a0", () => lines(60, 3, 20));
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  return (pinups[kind] = new THREE.MeshStandardMaterial({ map, roughness: 0.9, alphaTest: 0.5 }));
+}
+
+/** The name by a cubicle's doorway: whoever works there (null: nobody). */
+export function setNameplate(view: DeskView, name: string | null): void {
+  if ((view.plate.userData.name ?? null) === name) return;
+  view.plate.userData.name = name;
+  for (const old of [...view.plate.children] as THREE.Mesh[]) {
+    view.plate.remove(old);
+    const mat = old.material as THREE.MeshBasicMaterial;
+    mat.map?.dispose();
+    mat.dispose();
+    old.geometry.dispose();
+  }
+  if (!name) return;
+  const sign = textPlane(name.length > 18 ? `${name.slice(0, 17)}…` : name, { bg: "#fffaf3", size: 48 });
+  sign.geometry.computeBoundingBox();
+  const size = sign.geometry.boundingBox!.getSize(new THREE.Vector3());
+  sign.scale.setScalar(Math.min(0.46 / size.x, 0.15 / size.y));
+  view.plate.add(sign);
 }
 
 // ---------------------------------------------------------------------------

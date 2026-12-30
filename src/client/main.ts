@@ -2,7 +2,7 @@ import { ingestAlumni, openFire } from "./ui/fire.js";
 import { needsAnswer } from "../shared/asking.js";
 import { ingestLessons, openLessons } from "./ui/lessons.js";
 import { ingestSkills } from "./ui/skills.js";
-import { duckWhileListening, ingestVoices, osDictationHint, speak, useVoices } from "./voice.js";
+import { duckWhileListening, ingestVoices, listenForTurn, naturalOn, naturalState, osDictationHint, prepareNatural, prepareWhisper, speak, stopSpeaking, useVoices, whisperState } from "./voice.js";
 import { openVoices } from "./ui/voices.js";
 import { openGiveTask } from "./ui/waiting.js";
 import type { AgentKind, ClientMessage, Desk, Look, OfficeState, Presentation } from "../shared/protocol.js";
@@ -105,6 +105,9 @@ import { ACHIEVEMENTS, EMPTY_PROGRESS, sessionLength, type Goal, type ProgressSt
 import * as THREE from "three";
 import "./styles/main.css";
 import "./styles/office.css";
+import { sizeLabel } from "../shared/voice.js";
+import { Dialogue } from "./dialogue.js";
+import { TalkCard } from "./ui/talk.js";
 
 const INTERACT_RADIUS = 1.9;
 const PRESENCE_INTERVAL = 1000 / 15;
@@ -151,15 +154,25 @@ player.onView = (mode) => {
 document.body.classList.toggle("fp", player.view === "first");
 /** When the mouse capture last ended, so the Esc that ended it doesn't also open settings. */
 let unlockedAt = 0;
+/** The conversation you're in with a worker, if any (see talkKey). */
+let talk: Dialogue | null = null;
 player.onStep = (kind) => (kind === "land" ? sound.land() : sound.step());
 player.onCrash = (speed) => sound.crash(speed);
 // A hidden window stops the game loop: the engine mustn't drone on meanwhile (it picks up again when you are back).
 document.addEventListener("visibilitychange", () => document.hidden && engine(null));
-player.onLock = (locked) => {
+player.onLock = (locked, esc) => {
   document.body.classList.toggle("mouse-captured", locked);
   if (!locked) unlockedAt = performance.now();
+  if (esc) talk?.end();
 };
 let settings: Settings = loadSettings();
+// Once: pick the graphics that suit this computer's graphics card. (The desktop app used to run on
+// the weak one of two, and may have turned them down by itself.)
+if (settings.autoGraphics && !load<boolean>("domain.gfxPicked", false)) {
+  save("domain.gfxPicked", true);
+  settings = { ...settings, graphics: world.strongGpu ? "high" : "balanced" };
+  saveSettings(settings);
+}
 /** The background music (composed live); the jukeboxes and Settings pick it. */
 const music = new Music();
 // Browsers only let sound start after you click or press a key: start it then.
@@ -654,7 +667,10 @@ net.onMessage = (msg) => {
       if (!quickDraftArrived(msg.draft, msg.via)) standupDraftArrived(msg.draft, msg.via);
       break;
     case "said":
-      if (msg.from === "agent") world.speak(msg.deskId, msg.text);
+      if (msg.from === "agent") {
+        world.speak(msg.deskId, msg.text);
+        if (talk?.deskId === msg.deskId) talk.answered(msg.text);
+      }
       if (review.isOpen && review.deskId === msg.deskId) review.addLine(msg.from, msg.text);
       if (projector.isOpen && projector.deskId === msg.deskId) projector.addLine(msg.from, msg.text);
       break;
@@ -1194,7 +1210,8 @@ function onChat(threads: ChatThread[]): void {
   const fresh = new Map(threads.map((t) => [t.id, t.messages.filter((m) => m.from === "agent").length]));
   if (lastAnswers.size && !teamChat.isOpen) {
     for (const t of threads) {
-      if (t.id === "team") continue;
+      // Said to your face already.
+      if (t.id === "team" || t.id === talk?.deskId) continue;
       const before = lastAnswers.get(t.id) ?? 0;
       const answers = t.messages.filter((m) => m.from === "agent");
       if (answers.length > before) {
@@ -2280,6 +2297,85 @@ function hintFun(): string | null {
   return null;
 }
 
+// --- talking with a worker -------------------------------------------------------------------
+
+/** How near you have to be to start talking, and how far you can wander before it's over. */
+const TALK_RADIUS = 2.8;
+const TALK_LEAVE = 4.5;
+const talkCard = new TalkCard({ say: (t) => talk?.say(t), press: () => talk?.press(), end: () => talk?.end() });
+
+/** The worker X would talk to: awake, and right by you. */
+function talkable(): Desk | null {
+  if (guestRole() === "visitor") return null;
+  const id = world.workerNear(player.position.x, player.position.z, TALK_RADIUS);
+  const desk = id ? deskById(id) : null;
+  return desk?.worker && desk.worker.status !== "asleep" ? desk : null;
+}
+
+/** X: talk with the worker you're at — or, talking already, interrupt it, finish your turn or start one. */
+function talkKey(): void {
+  if (talk) return talk.press();
+  const desk = talkable();
+  const w = desk?.worker;
+  if (!desk || !w) {
+    if (guestRole() === "visitor") hud.toast("You're visiting: only the team can talk to the workers", "note");
+    return;
+  }
+  const deskId = desk.id;
+  const name = w.identity?.name ?? AGENT_LABELS[w.agent];
+  const agent = w.agent;
+  const voice = w.identity?.voice ?? "";
+  const seed = w.identity?.characterId ?? deskId;
+  // The first conversation brings the natural voices down (once); until they're here the computer's own speaks.
+  const st = naturalState();
+  if (naturalOn() && st && st.status !== "failed") {
+    if (st.status === "absent" && !guestRole()) hud.toast(`⬇ Getting natural voices for your workers (${sizeLabel(st.bytes)}, once). They'll use this computer's voice until then.`);
+    prepareNatural();
+  }
+  // Loaded while you're still talking, so your first words aren't kept waiting.
+  if (whisperState()?.status === "ready") prepareWhisper();
+  stopSpeaking();
+  talk = new Dialogue(deskId, name, {
+    listen: listenForTurn,
+    speak: (text, done) => speak(text, agent, done, voice, seed),
+    hush: stopSpeaking,
+    send: (text) => net.send({ t: "chatSend", to: deskId, text, aloud: true }),
+    changed: () => drawTalk(),
+    ended: () => {
+      talk = null;
+      world.talkingTo = null;
+      talkCard.hide();
+      sound.close();
+    },
+  });
+  world.talkingTo = deskId;
+  const face = world.faceSpot(deskId);
+  if (face) player.lookToward(face.x, face.y, face.z);
+  sound.open();
+  talk.start();
+}
+
+/** What the worker's busy with, while you wait for its answer. */
+function talkDoing(d: Dialogue): string {
+  const w = deskById(d.deskId)?.worker;
+  if (w?.status === "waiting") return "It's asking for something in its terminal first (E opens it)";
+  return w?.doing ?? "";
+}
+
+function drawTalk(): void {
+  if (talk && !talk.over) talkCard.show(talk, talkDoing(talk));
+}
+
+/** Every frame: a conversation ends when you walk away, a window opens, or the worker's gone. */
+function watchTalk(): void {
+  if (!talk) return;
+  const at = world.workerAt(talk.deskId);
+  const w = deskById(talk.deskId)?.worker;
+  const far = !at || Math.hypot(at.x - player.position.x, at.z - player.position.z) > TALK_LEAVE;
+  if (far || !w || w.status === "asleep" || modalOpen()) return talk.end();
+  if (talk.phase === "waiting") drawTalk();
+}
+
 // --- interacting ---------------------------------------------------------------------------
 
 function interact(): void {
@@ -2364,15 +2460,18 @@ function getOutOfCar(): void {
 }
 
 function hintFor(): string | null {
-  if (modalOpen()) return null;
+  if (modalOpen() || talk) return null;
   if (player.driving) return `<span class="title">🚗 Driving</span> <span class="key">W</span><span class="key">S</span> gas · brake <span class="key">A</span><span class="key">D</span> steer <span class="key">Space</span> handbrake <span class="key">E</span> get out`;
   if (player.position.y < 0.01 && carNear(world.cars, player.position.x, player.position.z)) return `<span class="title">🚗 A car</span> <span class="key">E</span> Drive it`;
   const free = waitingNear()?.worker;
-  if (free) return `<span class="title">🙋 ${esc(free.identity?.name ?? AGENT_LABELS[free.agent])}</span> <span class="cost">waiting for a task</span> <span class="key">E</span> Give it one`;
+  if (free) return `<span class="title">🙋 ${esc(free.identity?.name ?? AGENT_LABELS[free.agent])}</span> <span class="cost">waiting for a task</span> <span class="key">E</span> Give it one <span class="key">X</span> Talk`;
   const fun = hintFun();
   if (fun) return fun;
   const work = hintWork();
-  if (work) return work;
+  // Someone within reach to talk to, at this desk or standing about.
+  const who = work?.includes("</span> Talk") ? null : talkable()?.worker;
+  const say = who ? `<span class="key">X</span> Talk to ${esc(who.identity?.name ?? AGENT_LABELS[who.agent])}` : "";
+  if (work || say) return [work, say].filter(Boolean).join(" ");
   if (!player.mouseCaptured) return `<span class="title">🎮 Click to play</span> <span class="key">Tab</span> frees the mouse`;
   return null;
 }
@@ -2401,7 +2500,7 @@ function hintWork(): string | null {
       return `<span class="title">💤 ${desk.worker.identity?.name ?? AGENT_LABELS[desk.worker.agent]}</span> <span class="key">E</span> Wake it · or ring the gong to wake everyone`;
     }
     if (desk?.worker) {
-      return `<span class="title">${AGENT_LABELS[desk.worker.agent]}</span> <span class="cost">${desk.worker.activity}</span> <span class="key">E</span> Open terminal`;
+      return `<span class="title">${AGENT_LABELS[desk.worker.agent]}</span> <span class="cost">${desk.worker.activity}</span> <span class="key">E</span> Open terminal${guestRole() === "visitor" ? "" : ` <span class="key">X</span> Talk`}`;
     }
     if (desk) return `<span class="title">🪑 ${desk.label}</span> <span class="key">E</span> Hire a worker`;
   }
@@ -2409,6 +2508,10 @@ function hintWork(): string | null {
 }
 
 window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && talk) {
+    talk.end();
+    return;
+  }
   if (e.key === "Escape" && phone.isOpen && !modalOpen()) {
     phone.close();
     return;
@@ -2450,7 +2553,8 @@ window.addEventListener("keydown", (e) => {
     dockButtons()[Number(n[1]) - 1]?.click();
     return;
   }
-  if (key === "e") interact();
+  if (key === "x") talkKey();
+  else if (key === "e") interact();
   else if (key === "o") startOfficeHours();
   else if (key === "r") openRoundup();
   else if (key === "g") openGoals();
@@ -2530,12 +2634,13 @@ function frame(now: number): void {
   }
   player.update(dt);
   engine(player.driving ? player.driving.v : null);
+  watchTalk();
   world.update(dt, player.velocity);
   onMinigames();
   shotMeter.update(dt);
   activities.update(now);
   world.gameRoom.setDisco(music.playing && music.current.id === "disco", music.pulse());
-  world.hand.update(dt, player.speed, player.yawAngle, player.boosted > 0, settings.headBob);
+  world.hand.update(dt, player.speed, player.yawAngle, player.pitchAngle, player.boosted > 0, settings.headBob);
   const workers = world.workerSpots();
   here = minimap.update({ x: player.position.x, z: player.position.z, facing: player.facing }, workers, world.peerSpots()).id;
   const { x: px, z: pz } = player.position;
@@ -2548,7 +2653,7 @@ function frame(now: number): void {
   }
   hud.setHint(hintFor());
   // In VR an open panel is what you're using: no E key floating over it.
-  world.setPrompt((vr.presenting && vr.panel.open) || reviewing() ? null : promptTarget());
+  world.setPrompt((vr.presenting && vr.panel.open) || reviewing() || talk ? null : promptTarget());
   sessionPill.update(progress);
 
   if (joined && now - lastPresence > PRESENCE_INTERVAL) {

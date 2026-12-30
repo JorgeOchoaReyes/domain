@@ -4,7 +4,7 @@ import * as THREE from "three";
 
 // Three's own matrix update, kept before the fast one replaces it, to compare against.
 const original = THREE.Object3D.prototype.updateMatrixWorld;
-const { installFastMatrices } = await import("../src/client/scene/fastMatrices.ts");
+const { installFastMatrices, markStill, unmarkStill } = await import("../src/client/scene/fastMatrices.ts");
 installFastMatrices();
 
 /** A small scene: a room with a table and a cup on it, a fan that spins, a hidden cupboard with a box in it. */
@@ -100,4 +100,35 @@ test("the same as three's own update, on a big random scene", () => {
     slow[0].traverse((o) => o !== slow[0] && original.call(o, true));
     for (let i = 0; i < fast.length; i++) assert.ok(fast[i].matrixWorld.elements.every((v, k) => Math.abs(v - slow[i].matrixWorld.elements[k]) < 1e-9), `object ${i}, frame ${f}`);
   }
+});
+
+test("still furniture is only looked over now and then — but goes along when what holds it moves, and catches up by itself", () => {
+  const { s, room, table, cup } = scene();
+  s.updateMatrixWorld();
+  markStill(table);
+  room.position.x += 3;
+  s.updateMatrixWorld();
+  same(cup, "carried along at once");
+  // Moved without telling anyone: found within a few frames.
+  table.position.z += 1;
+  for (let i = 0; i < 16; i++) s.updateMatrixWorld();
+  same(cup, "caught up");
+  // Unmarked: every frame again.
+  unmarkStill(cup);
+  table.position.z += 1;
+  s.updateMatrixWorld();
+  same(cup, "at once");
+});
+
+test("asking where one thing is doesn't have the rest recomputed, and nothing that moved is missed", () => {
+  const { s, room, table, cup, fan } = scene();
+  s.updateMatrixWorld();
+  cup.getWorldPosition(new THREE.Vector3());
+  assert.ok([s, room, table, cup].every((o) => !o.matrixWorldNeedsUpdate), "nothing moved, nothing marked");
+  // The room moved, and someone asks about the cup before the next draw: right at once, and the fan follows at the draw.
+  room.position.x += 2;
+  cup.getWorldPosition(new THREE.Vector3());
+  same(cup, "asked");
+  s.updateMatrixWorld();
+  for (const o of [room, table, cup, fan]) same(o, "drawn");
 });

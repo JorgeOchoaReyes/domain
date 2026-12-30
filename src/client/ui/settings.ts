@@ -1,6 +1,6 @@
 import { TRACKS, type TrackId } from "../music.js";
 import { esc, openModal } from "./modal.js";
-import { downloadingText, prepareWhisper, setVoiceEngine, voiceCaps, voiceEngine, watchWhisper, whisperState } from "../voice.js";
+import { downloadingText, naturalOn, naturalState, prepareNatural, prepareWhisper, setNaturalOn, setVoiceEngine, voiceCaps, voiceEngine, watchNatural, watchWhisper, whisperState } from "../voice.js";
 import { sizeLabel, type VoiceEngine } from "../../shared/voice.js";
 
 /**
@@ -162,9 +162,9 @@ export function openSettings(current: Settings, onChange: (s: Settings) => void,
       <div class="st-views st-gfx">
         ${(
           [
-            ["high", "✨", "High", "Outlines, sharp shadows, full resolution"],
-            ["balanced", "⚖️", "Balanced", "The cartoon look, lighter on your computer"],
-            ["fast", "⚡", "Fast", "Smoothest: no outlines or shadows"],
+            ["high", "✨", "High", "Smooth edges, sharp shadows"],
+            ["balanced", "⚖️", "Balanced", "Lighter on your computer"],
+            ["fast", "⚡", "Fast", "For slower computers: no shadows"],
           ] as const
         )
           .map(([k, ic, name, sub]) => `<button class="st-view-card ${s.graphics === k ? "on" : ""}" data-g="${k}"><span class="st-view-icon">${ic}</span><b>${name}</b><span>${sub}</span></button>`)
@@ -202,6 +202,8 @@ export function openSettings(current: Settings, onChange: (s: Settings) => void,
           .join("")}
       </div>
       <div class="st-whisper"><span class="st-whisper-state"></span><button class="btn small st-whisper-get">⬇ Download now</button></div>
+      <label class="st-check"><input type="checkbox" class="st-natural" ${naturalOn() ? "checked" : ""} /> Workers speak in natural AI voices, made on this computer: free, private, each one different</label>
+      <div class="st-whisper"><span class="st-natural-state"></span><button class="btn small st-natural-get">⬇ Download now</button></div>
     </section>
     <section>
       <h3>Office hours</h3>
@@ -334,6 +336,32 @@ export function openSettings(current: Settings, onChange: (s: Settings) => void,
     wGet.disabled = st?.status === "downloading";
   };
   const unwatch = watchWhisper(showWhisper);
+  // The workers' voices: the same, for speaking.
+  const nState = body.querySelector<HTMLElement>(".st-natural-state")!;
+  const nGet = body.querySelector<HTMLButtonElement>(".st-natural-get")!;
+  const showNatural = () => {
+    if (!nState.isConnected) return unwatchNatural();
+    const st = naturalState();
+    const size = sizeLabel(st?.bytes);
+    nState.textContent = !st
+      ? "Voices: asking the office…"
+      : st.status === "ready"
+        ? `Voices · ${size ? `${size} · ` : ""}✓ on this computer`
+        : st.status === "downloading"
+          ? `Voices · downloading (${size}, once)… ${Math.round((st.progress ?? 0) * 100)}%`
+          : st.status === "failed"
+            ? `Voices can't run here: ${st.error ?? "unknown error"}. The browser's own voices speak instead`
+            : `Voices · ${size ? `${size}, ` : ""}not downloaded yet: they download once, the first time you talk with a worker (X)${st.error ? ` (last try: ${st.error})` : ""}`;
+    nGet.classList.toggle("hidden", !st || st.status === "ready" || st.status === "failed");
+    nGet.disabled = st?.status === "downloading";
+  };
+  const unwatchNatural = watchNatural(showNatural);
+  showNatural();
+  nGet.addEventListener("click", () => {
+    prepareNatural();
+    nGet.disabled = true;
+  });
+  body.querySelector<HTMLInputElement>(".st-natural")!.addEventListener("change", (e) => setNaturalOn((e.target as HTMLInputElement).checked));
   showWhisper();
   wGet.addEventListener("click", () => {
     prepareWhisper();

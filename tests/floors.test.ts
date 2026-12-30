@@ -56,7 +56,8 @@ test("on the team floor, the far row goes round its pod rather than through the 
   const far = deskSeat(DESK_BY_ID.get("desk-25")!, 0.93);
   const path = route(far, deskSeat(DESK_BY_ID.get("desk-31")!, 0.93));
   assert.ok(path.every((p) => floorOf(p.x) === 3) && !path.some((p) => (p as WalkPt).lift), "no elevator within a floor");
-  assert.ok(Math.abs(path[0].z - far.z) < 0.01 && Math.abs(path[0].x - far.x) > 1, "first sideways, past the pod's end");
+  assert.ok(Math.abs(path[0].x - far.x) < 0.01 && path[0].z < far.z - 0.4, "first straight out of the cubicle");
+  assert.ok(Math.abs(path[1].z - path[0].z) < 0.01 && Math.abs(path[1].x - far.x) > 1, "then sideways, past the pod's end");
 });
 
 test("the stand-up on floor 1 from floor 3, too", () => {
@@ -128,7 +129,8 @@ test("on floor 4 the far row goes round its pod just as on floor 3", () => {
   const far = deskSeat(DESK_BY_ID.get("desk-41")!, 0.93);
   const path = route(far, deskSeat(DESK_BY_ID.get("desk-47")!, 0.93));
   assert.ok(path.every((p) => floorOf(p.x) === 4) && !path.some((p) => (p as WalkPt).lift));
-  assert.ok(Math.abs(path[0].z - far.z) < 0.01 && Math.abs(path[0].x - far.x) > 1, "first sideways, past the pod's end");
+  assert.ok(Math.abs(path[0].x - far.x) < 0.01 && path[0].z < far.z - 0.4, "first straight out of the cubicle");
+  assert.ok(Math.abs(path[1].z - path[0].z) < 0.01 && Math.abs(path[1].x - far.x) > 1, "then sideways, past the pod's end");
   // The same walk as floor 3's, 40 m east.
   const f3 = route(deskSeat(DESK_BY_ID.get("desk-25")!, 0.93), deskSeat(DESK_BY_ID.get("desk-31")!, 0.93));
   const r = (v: number) => Math.round(v * 100) / 100;

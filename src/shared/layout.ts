@@ -178,6 +178,41 @@ export function deskSeat(desk: { x: number; z: number; rotY: number }, offset = 
   };
 }
 
+/**
+ * Every desk is its own cubicle: a high panel behind it (shared with whoever
+ * sits back to back), one each side (shared with the neighbour), and two short
+ * ones at the front with a doorway between. Low enough to see over standing up.
+ */
+export const CUBICLE = { depth: 1.45, door: 1.2, spine: 1.5, wall: 1.32, thick: 0.05, lane: 2.05 } as const;
+
+export interface CubiclePanel {
+  kind: "spine" | "side" | "front";
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  height: number;
+}
+
+/** A desk's panels on the floor plan. Neighbours' shared ones come out the same for both. */
+export function cubiclePanels(desk: { x: number; z: number; rotY: number }): CubiclePanel[] {
+  const s = Math.cos(desk.rotY) < 0 ? -1 : 1;
+  const w = DESK_SIZE.width / 2;
+  const back = -DESK_SIZE.depth / 2;
+  const t = CUBICLE.thick / 2;
+  const panel = (kind: CubiclePanel["kind"], x0: number, x1: number, z0: number, z1: number, height: number): CubiclePanel => {
+    const xs = [desk.x + s * x0, desk.x + s * x1];
+    const zs = [desk.z + s * z0, desk.z + s * z1];
+    return { kind, minX: Math.min(...xs), maxX: Math.max(...xs), minZ: Math.min(...zs), maxZ: Math.max(...zs), height };
+  };
+  return [
+    panel("spine", -w, w, back - t, back + t, CUBICLE.spine),
+    ...[-w, w].map((x) => panel("side", x - t, x + t, back, CUBICLE.depth, CUBICLE.wall)),
+    panel("front", -w, -CUBICLE.door / 2, CUBICLE.depth - t, CUBICLE.depth + t, CUBICLE.wall),
+    panel("front", CUBICLE.door / 2, w, CUBICLE.depth - t, CUBICLE.depth + t, CUBICLE.wall),
+  ];
+}
+
 /** Where you arrive: out on the open floor by the elevator, facing the desks. */
 export const SPAWN = { x: 5.6, z: -2.6, facing: -Math.PI / 2 } as const;
 
@@ -366,10 +401,11 @@ function atBay(p: Pt): boolean {
 function outOfBay(seat: Pt): Pt[] {
   const pts: Pt[] = [];
   if (seat.z < BAY.back) {
-    // The back row goes round the end of its pair first.
+    // The back row steps out of its cubicle, then goes round the end of its pair.
     const cx = BAY.x.reduce((a, b) => (Math.abs(b - seat.x) < Math.abs(a - seat.x) ? b : a));
     const end = cx + DESK_SIZE.width + 0.6;
-    pts.push({ x: end, z: seat.z }, { x: end, z: BAY.lane });
+    const lane = BAY.back - CUBICLE.lane;
+    pts.push({ x: seat.x, z: lane }, { x: end, z: lane }, { x: end, z: BAY.lane });
   } else pts.push({ x: seat.x, z: BAY.lane });
   pts.push({ x: 2.4, z: BAY.lane }, { x: 2.4, z: 0.6 });
   return pts;
@@ -452,13 +488,14 @@ function routeUpstairs(floor: number, from: Pt, to: Pt): Pt[] {
 function atTeamDesk(p: Pt): boolean {
   return TEAM_PODS.some((pod) => Math.abs(p.x - pod.x) < DESK_SIZE.width + 0.4 && Math.abs(p.z - pod.z) < 2);
 }
-/** From a team-floor seat to the aisle: the far row goes round the pod's end (the one nearer the elevator). */
+/** From a team-floor seat to the aisle: the far row steps out of its cubicle and goes round the pod's end (the one nearer the elevator). */
 function outOfTeamPod(seat: Pt): Pt[] {
   const pod = TEAM_PODS.reduce((a, b) => (Math.hypot(b.x - seat.x, b.z - seat.z) < Math.hypot(a.x - seat.x, a.z - seat.z) ? b : a));
   const farSide = Math.abs(seat.z - TEAM_AISLE_Z) > Math.abs(pod.z - TEAM_AISLE_Z);
   if (!farSide) return [{ x: seat.x, z: TEAM_AISLE_Z }];
   const end = pod.x + (pod.x < TEAM_ELEVATOR.x ? 1 : -1) * (DESK_SIZE.width + 0.8);
-  return [{ x: end, z: seat.z }, { x: end, z: TEAM_AISLE_Z }];
+  const lane = pod.z + Math.sign(seat.z - pod.z) * (DESK_SIZE.depth / 2 + CUBICLE.lane);
+  return [{ x: seat.x, z: lane }, { x: end, z: lane }, { x: end, z: TEAM_AISLE_Z }];
 }
 
 /** Which floor a point's on: 1 (the building and campus), 2, or 3 and up (the team floors). */
@@ -723,6 +760,25 @@ export const KITCHEN = {
     { x: -12.8, z: 25.6 },
   ],
 } as const;
+
+/**
+ * Whether you could see from the work floor's side of the hallway into one of
+ * the rooms across it (or back): a straight line from your eye has to pass a
+ * door in one hallway wall and then a door in the other. Seen from above, a
+ * little generous. In the hallway itself, you can.
+ */
+export function seesAcrossHall(eye: { x: number; z: number }, room: keyof typeof ROOM_DOORS): boolean {
+  const slack = 0.7;
+  const [near, far, nearZ, farZ]: [readonly Gap[], readonly Gap[], number, number] =
+    eye.z < FLOOR.maxZ - 0.5 ? [OFFICE_HALL_DOORS, [ROOM_DOORS[room]], FLOOR.maxZ, HALL.maxZ] : eye.z > WING_ROOMS_Z + 0.5 ? [[ROOM_DOORS[room]], OFFICE_HALL_DOORS, WING_ROOMS_Z, HALL.minZ] : [[], [], 0, 1];
+  if (!near.length) return true;
+  const k = (farZ - eye.z) / (nearZ - eye.z);
+  return near.some((n) => {
+    const a = eye.x + (n.x0 - slack - eye.x) * k;
+    const b = eye.x + (n.x1 + slack - eye.x) * k;
+    return far.some((f) => f.x1 + slack > Math.min(a, b) && f.x0 - slack < Math.max(a, b));
+  });
+}
 
 /** The lobby: reception desk, a couch to wait on, the company sign. */
 export const LOBBY = {

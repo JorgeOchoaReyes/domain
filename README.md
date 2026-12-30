@@ -674,10 +674,35 @@ computer the office runs on.
   multilingual `onnx-community/whisper-base`, with `DOMAIN_WHISPER_LANG=es`
   to fix its language).
 
+### 💬 Talking with a worker (X)
+
+Walk up to a worker and press **X**. It gets up from its desk, turns to you and
+listens: say what you want, stop, and it answers out loud in its own voice,
+then listens again. What you say goes to **that** worker, as a message in its
+terminal, and its answer comes back the same way, so it knows its own work.
+
+- The card at the bottom shows whose turn it is and what was said. The
+  microphone is open only on your turn: never while the worker thinks or talks.
+- **X** interrupts it, ends your turn early, or turns the microphone off and on.
+  **Esc**, walking away or “okay, bye” ends the conversation.
+- No microphone? Type on the card instead; it still answers out loud.
+- An agent in the middle of something answers when it gets to your message.
+  You can walk off: the answer lands in its chat thread too.
+- You and teammates can talk with workers; visitors can't.
+
 ### 🗣 Voices
 
-Workers read their presentations aloud in your computer's voices — or, with an
-**ElevenLabs** API key, in lifelike ElevenLabs voices. **Office → 🗣 Voices**:
+Workers speak in **natural voices made on your computer** (AI-generated speech:
+[Supertonic 2](https://huggingface.co/Supertone/supertonic-2), run by the same
+engine as Whisper). Free, private and offline after one download (≈262 MB, into
+`~/.domain/models`), which starts the first time you talk with a worker, or
+from **Settings → Voice → Download now**. There are ten voices: each worker
+keeps one of its own, or pick one for a character in **Your team**. Until
+they're downloaded, or if they can't run, your computer's voices speak instead.
+The voices speak English. The model has its own license (OpenRAIL-M: free to
+use, commercially too, with rules against harmful uses).
+
+Or, with an **ElevenLabs** API key, in lifelike ElevenLabs voices. **Office → 🗣 Voices**:
 paste the key, hear each voice, and choose whether workers without a voice of
 their own use ElevenLabs; give a character its own in **Your team**. The key
 stays on your computer (`~/.domain/elevenlabs.json`, or `ELEVENLABS_API_KEY`)
@@ -1036,9 +1061,8 @@ your name.
    for its next task), **Send changes**, or **Later**. Approving a plan — or a
    decision a worker was blocked on — lets it carry on.
 
-Voice uses the browser's free Web Speech API — no keys, no costs. Dictation
-needs Chrome or Edge (in the desktop app it depends on the speech service being
-reachable — if it isn't, open http://127.0.0.1:8787 in Chrome, or type).
+Listening and speaking both run on your computer, with no keys and no costs
+(see [Voices](#-voices) and the 🎤 above).
 
 ## Team chat (C)
 
@@ -1207,7 +1231,8 @@ Environment variables:
 | `DOMAIN_PROJECTS_DIR` | Where GitHub clones go (default `Documents/domain/projects`). |
 | `DOMAIN_PREFS` | Where recent projects are kept (default `~/.domain/prefs.json`). |
 | `DOMAIN_WHISPER_MODEL`, `DOMAIN_WHISPER_DTYPE`, `DOMAIN_WHISPER_LANG` | The 🎤's speech-to-text model (default `onnx-community/whisper-base.en`, `q8`), and a multilingual one's language. |
-| `DOMAIN_MODELS` | Where the voice model is kept (default `~/.domain/models`). |
+| `DOMAIN_SPEECH_MODEL`, `DOMAIN_SPEECH_STEPS` | The workers' voices (default `onnx-community/Supertonic-TTS-2-ONNX`), and how much work goes into each sentence (default 5; more sounds a little better and takes longer). |
+| `DOMAIN_MODELS` | Where the voice models are kept (default `~/.domain/models`). |
 | `DOMAIN_GITHUB_API` | The GitHub API base (for GitHub Enterprise). |
 | `OLLAMA_HOST`, `LMSTUDIO_URL` | Where to look for local models. |
 | `PORT`, `HOST` | Server port (`8787`) and bind address (`127.0.0.1`). |
@@ -1228,6 +1253,7 @@ Environment variables:
 | Scroll        | Zoom — all the way in for first person, out again for third |
 | `V`           | Switch first / third person (also in Settings) |
 | `B`           | Skateboard on / off — twice as fast, and you glide |
+| `X`           | Talk out loud with the worker you're next to · again: interrupt, or finish your turn |
 | `C`           | Team chat |
 | `I`           | 🔔 Needs you: everything waiting on you, each with its button — and Recent, the routine news |
 | `N`           | The next question or review, opened big in the Agent monitor |

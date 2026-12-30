@@ -417,6 +417,7 @@ export class Hud {
       ["B", "Skateboard: hop on or off — twice as fast, and you glide"],
       ["Q", "Put your coffee down (and its speed boost with it)"],
       ["C", "Team chat: message a worker or everyone; see what each is doing now and what it has done; type into its terminal"],
+      ["X", "Talk out loud with the worker you're next to: it listens, answers in its own voice, and listens again · X interrupts, Esc or walking away ends it"],
       ["T", "Fast travel: work floor, your office, stand-up, kitchen, game room, outside — or straight to a worker who needs you"],
       ["U", "Stand-up: say your day out loud (🎤) and it becomes the plan — summary, end-of-day goals, tasks handed out — or Resume yesterday in one click"],
       ["1–6", "The dock, left to right: 1 Needs you, 2 Goals, 3 Monitor, 4 Laptop, 5 Phone, 6 More — each button shows its number"],      ["L", "Your laptop: a browser for what's being built, workers' screens, the loop, decks and deploys — near a couch or table you sit down and it stays there"],

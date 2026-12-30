@@ -243,7 +243,7 @@ export class ReviewPanel {
       this.auto = false;
       this.el.autoBtn.classList.remove("on");
       this.el.autoBtn.textContent = "🔇 Quiet";
-      speak(text, this.p.agent, undefined, this.who?.voice ?? "");
+      speak(text, this.p.agent, undefined, this.who?.voice ?? "", this.who?.characterId ?? this.p.deskId);
     }
   }
 
@@ -314,6 +314,7 @@ export class ReviewPanel {
         }
       },
       this.who?.voice ?? "",
+      this.who?.characterId ?? this.p.deskId,
     );
   }
 

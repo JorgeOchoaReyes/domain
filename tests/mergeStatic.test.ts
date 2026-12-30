@@ -187,7 +187,8 @@ test("painted furniture is one piece whatever its colors, each part keeping its 
   // Taken apart, each part is its own color again.
   const blue = leg.material as THREE.MeshToonMaterial;
   leg.position.y += 1;
-  root.updateMatrixWorld();
+  // Furniture that never moves is looked at every 16th frame.
+  for (let i = 0; i < 16; i++) root.updateMatrixWorld();
   assert.equal(leg.visible, true);
   assert.equal(leg.material, blue);
   assert.equal(blue.color.getHexString(), "0000ff");

@@ -129,7 +129,7 @@ export class ProjectorReview {
     while (log.children.length > 3) log.firstElementChild?.remove();
     if (from === "agent") {
       this.auto = false;
-      speak(text, this.p.agent, undefined, this.who?.voice ?? "");
+      speak(text, this.p.agent, undefined, this.who?.voice ?? "", this.who?.characterId ?? this.p.deskId);
     }
   }
 
@@ -175,6 +175,7 @@ export class ProjectorReview {
         }, 600);
       },
       this.who?.voice ?? "",
+      this.who?.characterId ?? this.p!.deskId,
     );
   }
 

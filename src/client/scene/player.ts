@@ -47,9 +47,12 @@ export class Player {
   private camDist = 7.5;
   private locked = false;
   /** Called when the mouse is captured or let go (first-person look). */
-  onLock: ((locked: boolean) => void) | null = null;
+  /** The mouse was captured or let go; `esc`: by pressing Esc (the browser keeps that press to itself). */
+  onLock: ((locked: boolean, esc: boolean) => void) | null = null;
+  private letGo = false;
   private bobT = 0;
   private bob = 0;
+  private bobAmount = 0;
 
   /** When false, movement keys are ignored (e.g. a menu is open). */
   enabled = true;
@@ -151,7 +154,8 @@ export class Player {
     // Esc let it go to use the menus. Without capture you can still drag to look.
     document.addEventListener("pointerlockchange", () => {
       this.locked = document.pointerLockElement === this.dom;
-      this.onLock?.(this.locked);
+      this.onLock?.(this.locked, !this.locked && !this.letGo && document.hasFocus());
+      this.letGo = false;
     });
     document.addEventListener("mousemove", (e) => {
       if (!this.locked) return;
@@ -216,6 +220,7 @@ export class Player {
   private look(dx: number, dy: number, k: number): void {
     const s = k * this.settings.sensitivity;
     const vy = this.settings.invertY ? -dy : dy;
+    this.turningTo = null;
     this.yaw -= dx * s;
     if (this.mode === "first") this.lookPitch = THREE.MathUtils.clamp(this.lookPitch - vy * s, -1.45, 1.45);
     else this.pitch = THREE.MathUtils.clamp(this.pitch + vy * s, 0.08, 1.3);
@@ -233,7 +238,9 @@ export class Player {
 
   /** Let the mouse go (a window opened). */
   unlock(): void {
-    if (this.locked) document.exitPointerLock();
+    if (!this.locked) return;
+    this.letGo = true;
+    document.exitPointerLock();
   }
 
   private jump(): void {
@@ -244,6 +251,7 @@ export class Player {
   /** Advance one frame. dt is in seconds. Returns true if the transform moved. */
   update(dt: number): boolean {
     if (this.driving) return this.updateDriving(this.driving, dt);
+    this.easeTurn(dt);
     const group = this.world.player;
     let moved = false;
 
@@ -340,7 +348,9 @@ export class Player {
     }
 
     const bobbing = this.speed > 0.5 && group.position.y === 0 && this.settings.headBob && !this.board;
-    this.bob = THREE.MathUtils.lerp(this.bob, bobbing ? Math.sin(this.bobT) * 0.04 * Math.min(1, this.speed / 5) : 0, Math.min(1, dt * 12));
+    // The bob swells and fades with your stride, rather than chasing the wave.
+    this.bobAmount += ((bobbing ? Math.min(1, this.speed / 5) : 0) - this.bobAmount) * (1 - Math.exp(-9 * dt));
+    this.bob = Math.sin(this.bobT) * 0.03 * this.bobAmount;
     this.updateCamera(dt);
     return moved;
   }
@@ -399,7 +409,15 @@ export class Player {
     let room = this.distance;
     for (let d = 0.2; d <= this.distance; d += 0.1) {
       if (this.world.cameraBlocked(hx + dx * d, hy + dy * d, hz + dz * d)) {
-        room = Math.max(0.15, d - 0.15);
+        // Find the wall to the millimetre: in 10 cm steps the view shook as you walked along it.
+        let lo = d - 0.1;
+        let hi = d;
+        for (let i = 0; i < 7; i++) {
+          const mid = (lo + hi) / 2;
+          if (this.world.cameraBlocked(hx + dx * mid, hy + dy * mid, hz + dz * mid)) hi = mid;
+          else lo = mid;
+        }
+        room = Math.max(0.15, lo - 0.15);
         break;
       }
     }
@@ -474,6 +492,26 @@ export class Player {
     this.onStand?.();
   }
 
+  /** Where you're being turned to look (someone you're talking to), until you're there or look elsewhere yourself. */
+  private turningTo: number | null = null;
+  private pitchTo = 0;
+
+  /** Turn, smoothly, to look at a spot (`y`: how high, from the floor). */
+  lookToward(x: number, y: number, z: number): void {
+    const p = this.world.player.position;
+    this.turningTo = Math.atan2(p.x - x, p.z - z);
+    this.pitchTo = Math.max(-0.75, Math.atan2(y - 1.5, Math.max(0.6, Math.hypot(p.x - x, p.z - z))));
+  }
+
+  private easeTurn(dt: number): void {
+    if (this.turningTo === null) return;
+    const off = Math.atan2(Math.sin(this.turningTo - this.yaw), Math.cos(this.turningTo - this.yaw));
+    const k = 1 - Math.exp(-dt * 9);
+    this.yaw += off * k;
+    if (this.mode === "first") this.lookPitch += (this.pitchTo - this.lookPitch) * k;
+    if (Math.abs(off) < 0.004 && (this.mode !== "first" || Math.abs(this.pitchTo - this.lookPitch) < 0.01)) this.turningTo = null;
+  }
+
   /** Turn on the spot (VR snap turning). */
   turn(rad: number): void {
     this.yaw += rad;
@@ -486,6 +524,11 @@ export class Player {
   /** Your heading, for the first-person hand. */
   get yawAngle(): number {
     return this.yaw;
+  }
+
+  /** How far up (+) or down you're looking, for the hand. */
+  get pitchAngle(): number {
+    return this.lookPitch;
   }
 
   /** Where you're looking, flat on the floor (unit vector). */

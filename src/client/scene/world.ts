@@ -37,14 +37,24 @@ import {
   inMyOffice,
   lineSpot,
   route,
+  seesAcrossHall,
 } from "../../shared/layout.js";
 import { Bot, Person } from "./characters.js";
 import { Laptop } from "./laptop.js";
 import { paintMonitorWall, stepCamera, type WallView } from "./monitorwall.js";
 
+/** Where the sun is from what it lights, and its shadow map's two directions. */
+const SUN_FROM = new THREE.Vector3(-8, 18, 10);
+const SUN_RIGHT = new THREE.Vector3(0, 1, 0).cross(SUN_FROM).normalize();
+const SUN_UP = SUN_FROM.clone().cross(SUN_RIGHT).normalize();
+
+/** The rooms across the hallway from the work floor (lobby aside: you see right through it). */
+const HALL_ROOMS = { kitchen: 1, standup: 1, game: 1 } as const;
+type HallRoom = keyof typeof HALL_ROOMS;
+
 /** How long each camera stays up when the monitor wall cycles. */
 const CCTV_CYCLE_MS = 8000;
-import { buildOffice, type Collider, type LiveBoard, type Office } from "./office.js";
+import { buildOffice, setNameplate, type Collider, type LiveBoard, type Office } from "./office.js";
 import { buildRooms, type Rooms } from "./rooms.js";
 import { buildGameRoom, type GameRoom } from "./gameroom.js";
 import { listenToStudio, studioPlaced } from "./studio.js";
@@ -79,6 +89,8 @@ const PLAYER_RADIUS = 0.35;
 /** How often a board out of sight is repainted (one at a time; see paintABoard). */
 const AWAY_PAINT_MS = 4000;
 const WORKER_SPEED = 3.6;
+/** How far behind its chair a worker stands to talk with you. */
+const STAND_BACK = 0.62;
 
 type Pt = { x: number; z: number };
 
@@ -92,6 +104,8 @@ interface WorkerView {
   pos: THREE.Vector3;
   facing: number;
   seated: boolean;
+  /** How far it's got up from its chair to talk with you: 0 sitting … 1 standing in front of it. */
+  up: number;
   speech: { sprite: THREE.Sprite; left: number } | null;
 }
 
@@ -196,7 +210,7 @@ export class World {
   private camAt = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement, look: Look, name: string) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -612,6 +626,37 @@ export class World {
     }
   }
 
+  /** The worker you're in a conversation with: it stays where it is and faces you. */
+  talkingTo: string | null = null;
+
+  /** The worker nearest you that you could talk to, wherever it is (its desk, in line, at the stand-up). */
+  workerNear(x: number, z: number, radius: number): string | null {
+    let best: string | null = null;
+    let bestD = radius;
+    for (const [id, view] of this.workers) {
+      const d = Math.hypot(view.pos.x - x, view.pos.z - z);
+      if (d < bestD) {
+        best = id;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  /** Where a worker is standing or sitting now. */
+  workerAt(deskId: string): { x: number; z: number } | null {
+    const v = this.workers.get(deskId);
+    return v ? { x: v.pos.x, z: v.pos.z } : null;
+  }
+
+  /** Where its face will be once it's facing you to talk (it gets up from its chair). */
+  faceSpot(deskId: string): { x: number; y: number; z: number } | null {
+    const v = this.workers.get(deskId);
+    if (!v) return null;
+    const back = v.seated ? STAND_BACK : 0;
+    return { x: v.pos.x - Math.sin(v.dest.facing) * back, y: 0.6, z: v.pos.z - Math.cos(v.dest.facing) * back };
+  }
+
   /** A worker says something: a speech bubble over its head for a while. */
   speak(deskId: string, text: string): void {
     const view = this.workers.get(deskId);
@@ -630,7 +675,10 @@ export class World {
   private syncDesks(desks: Desk[]): void {
     for (const desk of desks) {
       const view = this.office.desks.get(desk.id);
-      if (view) view.vacancy.visible = !desk.worker;
+      if (view) {
+        view.vacancy.visible = !desk.worker;
+        setNameplate(view, desk.worker ? (desk.worker.identity?.name ?? AGENT_LABELS[desk.worker.agent]) : null);
+      }
       const laptop = this.laptops.get(desk.id);
       if (laptop) laptop.setHeader(desk.worker?.status ?? null, desk.worker ? `${AGENT_LABELS[desk.worker.agent]} — ${desk.worker.activity}` : "");
     }
@@ -714,11 +762,12 @@ export class World {
           pos: new THREE.Vector3(atDesk.x, 0, atDesk.z),
           facing: atDesk.facing,
           seated: true,
+          up: 0,
           speech: null,
         };
         this.workers.set(desk.id, view);
       }
-      if (dest.key !== view.destKey) {
+      if (dest.key !== view.destKey && desk.id !== this.talkingTo) {
         view.destKey = dest.key;
         view.dest = dest;
         view.path = route({ x: view.pos.x, z: view.pos.z }, dest);
@@ -729,7 +778,7 @@ export class World {
       const terms = task ? briefLine(task) : "";
       const mentor = w.internOf ? this.desks.find((x) => x.id === w.internOf)?.worker : null;
       view.bot.name = w.identity?.name ?? (w.internOf ? `Intern of ${mentor?.identity?.name ?? w.internOf.replace("desk-", "desk ")}` : null);
-      const activity = (w.lentTo ? `🤝 Working for ${w.lentTo} (${w.hiredBy}'s) · ` : "") + (hd && !spots.has(desk.id) ? "🤝 In the team huddle" : this.waitingAt.has(desk.id) ? "🙋 At the stand-up, waiting for a task" : w.activity);
+      const activity = (w.lentTo ? `🤝 Working for ${w.lentTo} (${w.hiredBy}'s) · ` : "") + (hd && !spots.has(desk.id) ? "🤝 In the team huddle" : desk.id === this.talkingTo ? "💬 Talking with you" : this.waitingAt.has(desk.id) ? "🙋 At the stand-up, waiting for a task" : w.activity);
       view.bot.setCard(w.status, w.hiredBy, terms ? `${activity} · ${terms}` : activity, desk.id === this.presenting, w.doing ?? "");
     }
     for (const id of [...this.workers.keys()]) if (!seen.has(id)) this.removeWorker(id);
@@ -907,10 +956,15 @@ export class World {
     const now = performance.now();
     const pp = this.player.position;
     // The sun's shadows follow you round the campus.
-    const sx = Math.round(pp.x / 4) * 4;
-    const sz = Math.round(pp.z / 4) * 4;
-    this.sun.target.position.set(sx, 0, sz);
-    this.sun.position.set(sx - 8, 18, sz + 10);
+    // They move by whole shadow pixels, so edges hold still instead of crawling or jumping.
+    const box = this.sun.shadow.camera;
+    const at = this.sun.target.position.set(pp.x, 0, pp.z);
+    for (const [axis, span, px] of [[SUN_RIGHT, box.right - box.left, this.sun.shadow.mapSize.x], [SUN_UP, box.top - box.bottom, this.sun.shadow.mapSize.y]] as const) {
+      const texel = span / px;
+      const d = at.dot(axis);
+      at.addScaledVector(axis, Math.round(d / texel) * texel - d);
+    }
+    this.sun.position.copy(at).add(SUN_FROM);
     this.rooms.update(dt, now, { x: pp.x, z: pp.z });
     this.cullAreas();
     this.gameRoom.update(dt, now);
@@ -957,7 +1011,8 @@ export class World {
     }
 
     for (const [deskId, view] of this.workers) {
-      const walking = view.path.length > 0;
+      // It stops to talk with you, wherever it was off to.
+      const walking = view.path.length > 0 && deskId !== this.talkingTo;
       if (walking) {
         const next = view.path[0] as WalkPt;
         if (next.lift) {
@@ -980,14 +1035,24 @@ export class World {
         if (dist > 0.01) view.facing = turnToward(view.facing, Math.atan2(dx, dz), dt * 10);
         if (!view.path.length) view.seated = view.dest.seated;
       } else {
-        view.facing = turnToward(view.facing, view.dest.facing, dt * 6);
+        // Talking with you, it turns to you (its chair swivels); else it's back to what it was at.
+        const p = this.player.position;
+        view.facing = turnToward(view.facing, deskId === this.talkingTo ? Math.atan2(p.x - view.pos.x, p.z - view.pos.z) : view.dest.facing, dt * 6);
       }
       const root = view.bot.root;
       root.position.copy(view.pos);
       root.position.y = view.seated ? 0.4 : 0;
+      // At its desk it gets up and steps out from behind its chair to talk (the chair's back would hide it).
+      const up = view.seated && deskId === this.talkingTo ? 1 : 0;
+      view.up = view.seated ? view.up + (up - view.up) * (1 - Math.exp(-dt * 7)) : 0;
+      if (view.up > 0.002) {
+        root.position.x -= Math.sin(view.dest.facing) * STAND_BACK * view.up;
+        root.position.z -= Math.cos(view.dest.facing) * STAND_BACK * view.up;
+        root.position.y = 0.4 * (1 - view.up);
+      }
       root.rotation.y = view.facing;
       const desk = this.desks.find((d) => d.id === deskId);
-      view.bot.update(dt, { seated: view.seated, walking, status: desk?.worker?.status ?? "idle" });
+      view.bot.update(dt, { seated: view.seated && view.up < 0.5, walking, status: desk?.worker?.status ?? "idle" });
       if (view.speech) {
         view.speech.left -= dt;
         if (view.speech.left <= 0) {
@@ -1200,7 +1265,7 @@ export class World {
     const saved: [THREE.Light, number][] = [];
     for (const { light, home } of this.areaLights) {
       let shown = true;
-      for (let o: THREE.Object3D | null = home; o; o = o.parent) if (!o.visible) shown = false;
+      for (let o: THREE.Object3D | null = home; o; o = o.parent) if (!o.visible && !o.userData.behindWall) shown = false;
       if (!shown && light.intensity !== 0) {
         saved.push([light, light.intensity]);
         light.intensity = 0;
@@ -1251,6 +1316,10 @@ export class World {
         for (const o of culled) o.frustumCulled = true;
       };
     };
+    // Workers come later: one of each stands in, so the first you see doesn't stop the game (it did, for a third of a second).
+    const stand = new THREE.Group();
+    for (const face of ["smile", "cool"] as const) stand.add(new Bot("claude", { color: "#c96f4a", face, hat: "headset", accessory: "badge" }).root);
+    this.scene.add(stand);
     let restore = showAll();
     try {
       await this.renderer.compileAsync(this.scene, this.camera);
@@ -1265,6 +1334,8 @@ export class World {
       /* compiling ahead is only an optimization */
     } finally {
       restore();
+      // Kept, unseen: with nothing using them, the shaders would be let go again.
+      stand.visible = false;
     }
   }
 
@@ -1305,13 +1376,13 @@ export class World {
   autoQuality = true;
 
   /**
-   * High: sharp shadows, full resolution. Balanced:
+   * High: sharp shadows, drawn finer than the screen so edges are smooth. Balanced:
    * lighter shadows. Fast: no shadows, standard resolution — for
    * machines where the office feels sluggish.
    */
   setQuality(q: Quality): void {
     this.quality = q;
-    this.renderer.setPixelRatio(q === "high" ? Math.min(devicePixelRatio, 2) : q === "balanced" ? Math.min(devicePixelRatio, 1.25) : 1);
+    this.renderer.setPixelRatio(q === "high" ? THREE.MathUtils.clamp(devicePixelRatio, 1.5, 2) : q === "balanced" ? Math.min(devicePixelRatio, 1.25) : 1);
     this.renderer.shadowMap.enabled = q !== "fast";
     const size = q === "high" ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== size) {
@@ -1329,6 +1400,13 @@ export class World {
     });
     this.resize();
     this.frameTimes = [];
+  }
+
+  /** Whether this computer's graphics card is a strong one (High suits it). */
+  get strongGpu(): boolean {
+    const gl = this.renderer.getContext();
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    return !!info && /RTX|GTX|Radeon(\(TM\))? (RX|Pro)|Arc\b.*[AB]\d{3}|Apple M\d/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
   }
 
   /** Drop a level when the last few seconds ran under ~45 fps. */
@@ -1389,6 +1467,20 @@ export class World {
     this.props.group.visible = (!outside || byGlass) && !up;
     a.kitchen.visible = !outside;
     a.standup.visible = !outside;
+    // Across the hallway, what no doorway gives onto from here isn't drawn.
+    // (Its lights stay: see dimHiddenLights.)
+    const inWingRoom = (r: string): r is HallRoom => r in HALL_ROOMS;
+    const eyes = [p, c];
+    for (const [room, group] of [["kitchen", a.kitchen], ["standup", a.standup], ["game", this.gameRoom.group]] as const) {
+      const near = !up && [rp, rc].every((r) => r === "floor" || r === "office" || r === "mission" || r === "atrium");
+      const hidden = near && !eyes.some((e) => seesAcrossHall(e, room));
+      group.userData.behindWall = hidden && group.visible;
+      if (hidden) group.visible = false;
+    }
+    const g = this.office.group;
+    const hidden = !up && inWingRoom(rp) && inWingRoom(rc) && !([[rp, p], [rc, c]] as const).some(([r, e]) => seesAcrossHall(e, r as HallRoom));
+    g.userData.behindWall = hidden && g.visible;
+    if (hidden) g.visible = false;
     a.grounds.visible = seeGrounds;
     // Workers you can see: the ones on your floor.
     for (const w of this.workers.values()) w.bot.root.visible = floorOf(w.pos.x) === floor && (floor !== 1 || !outside || byGlass);
@@ -1406,7 +1498,7 @@ export class World {
       g.updateMatrixWorld(true);
       g.traverse((o) => {
         const m = o as THREE.Mesh;
-        if (!m.isMesh && !(o as THREE.Sprite).isSprite) return;
+        if ((!m.isMesh && !(o as THREE.Sprite).isSprite) || o.userData.keep) return;
         const box = new THREE.Box3().setFromObject(m);
         box.getSize(size);
         // Walls, floors, ceilings and the roof are wide: they're never hidden

@@ -4,10 +4,11 @@ import { SHIRT_COLORS, SKIN_TONES } from "../../shared/protocol.js";
 import { roundedBox, tone, toon, toonUnique } from "./toon.js";
 
 /**
- * Your arm in first person, in your shirt and skin colors. It's out of view
- * until it has something to do: it comes up to use things, and to hold a
- * coffee while the boost lasts (swaying as you walk). It hangs off the camera and draws over the world, so it never
- * clips into a wall you're standing against.
+ * Your arm in first person, always there in the lower right like in Minecraft,
+ * in your shirt and skin colors: it sways as you walk, trails a little as you
+ * look round, swings when you click or use something, and holds a coffee while
+ * the boost lasts. It hangs off the camera and draws over the world, so it
+ * never clips into a wall you're standing against.
  */
 export class Hand {
   readonly group = new THREE.Group();
@@ -20,9 +21,9 @@ export class Hand {
   private sway = 0;
   private lastYaw = 0;
   private turn = 0;
-  /** How far up it is: 0 out of view, 1 in use. */
-  private up = 0;
-  private lift = 0;
+  private lastPitch = 0;
+  private nod = 0;
+  private idleT = 0;
 
   constructor(look: Look) {
     this.sleeve = toonUnique(SHIRT_COLORS[look.shirt]);
@@ -58,7 +59,7 @@ export class Hand {
     this.cup.visible = false;
     this.arm.add(this.cup);
 
-    this.arm.rotation.set(0.35, 0.28, 0.05);
+    this.arm.scale.setScalar(1.18);
     this.group.add(this.arm);
     this.group.position.set(0.26, -0.24, -0.46);
     // Draw last and over everything so it never sinks into walls — but write its
@@ -82,33 +83,35 @@ export class Hand {
     this.skin.color.copy(tone(SKIN_TONES[look.skin]));
   }
 
-  /** Use something: a quick punch-forward swing. */
+  /** Click or use something: a quick swing. (One at a time: a new click waits for most of the last.) */
   swing(): void {
-    this.swingT = 0;
-    this.lift = 0.45;
+    if (this.swingT > 0.5) this.swingT = 0;
   }
 
-  update(dt: number, speed: number, yaw: number, holding: boolean, bob: boolean): void {
+  update(dt: number, speed: number, yaw: number, pitch: number, holding: boolean, bob: boolean): void {
     this.cup.visible = holding;
-    // Walking sways the arm in a little figure-eight.
-    const moving = Math.min(1, speed / 5.5);
-    this.walkT += dt * (4 + speed * 1.6);
-    this.sway = THREE.MathUtils.lerp(this.sway, bob ? moving : 0, Math.min(1, dt * 8));
-    // Turning drags the arm behind the view a touch.
+    const ease = (rate: number) => 1 - Math.exp(-rate * dt);
+    // Walking sways the arm in a little figure-eight; standing, it just breathes.
+    this.walkT += dt * speed * 2.1;
+    this.idleT += dt * 1.6;
+    this.sway += ((bob ? Math.min(1, speed / 5.5) : 0) - this.sway) * ease(8);
+    // Looking round drags the arm behind the view a touch.
     const dy = Math.atan2(Math.sin(yaw - this.lastYaw), Math.cos(yaw - this.lastYaw));
+    const dp = pitch - this.lastPitch;
     this.lastYaw = yaw;
-    this.turn = THREE.MathUtils.lerp(this.turn, THREE.MathUtils.clamp(dy / Math.max(dt, 1e-3), -6, 6) * 0.012, Math.min(1, dt * 10));
+    this.lastPitch = pitch;
+    const rate = (d: number) => THREE.MathUtils.clamp(d / Math.max(dt, 1e-3), -6, 6) * 0.011;
+    this.turn += (rate(dy) - this.turn) * ease(12);
+    this.nod += (rate(dp) - this.nod) * ease(12);
 
-    this.swingT = Math.min(1, this.swingT + dt * 4.2);
-    this.lift = Math.max(0, this.lift - dt);
-    this.up += ((holding || this.lift > 0 ? 1 : 0) - this.up) * Math.min(1, dt * 11);
-    this.arm.visible = this.up > 0.02;
-    const s = Math.sin(this.swingT * Math.PI);
+    // Out fast, back slower.
+    this.swingT = Math.min(1, this.swingT + dt * 3.6);
+    const s = Math.sin(Math.sqrt(this.swingT) * Math.PI);
     this.group.position.set(
-      0.26 + Math.cos(this.walkT) * 0.016 * this.sway + this.turn - s * 0.05,
-      -0.24 - Math.abs(Math.sin(this.walkT)) * 0.02 * this.sway + s * 0.04 - (1 - this.up) * 0.3,
-      -0.46 - s * 0.12,
+      0.27 + Math.cos(this.walkT) * 0.018 * this.sway + this.turn - s * 0.11,
+      -0.225 - Math.abs(Math.sin(this.walkT)) * 0.02 * this.sway + Math.sin(this.idleT) * 0.003 - this.nod + s * 0.05,
+      -0.44 - s * 0.1,
     );
-    this.arm.rotation.set(0.35 - s * 0.9, 0.28 + s * 0.35, 0.05 + this.turn * 2);
+    this.arm.rotation.set(0.42 - s * 0.75, 0.3 + s * 0.4, 0.05 + this.turn * 2);
   }
 }

@@ -270,8 +270,8 @@ export class VrFlows implements VrHooks {
     if (m.kind !== "review" || !p?.report) return;
     const r = p.report;
     const text = m.slide === 0 ? `${r.title}. ${r.summary}` : slideSpeech(deckOf(r)[m.slide - 1] ?? "");
-    const voice = this.ctx.office().desks.find((d) => d.id === m.deskId)?.worker?.identity?.voice ?? "";
-    speak(text, p.agent, undefined, voice);
+    const who = this.ctx.office().desks.find((d) => d.id === m.deskId)?.worker?.identity;
+    speak(text, p.agent, undefined, who?.voice ?? "", who?.characterId ?? m.deskId);
   }
 
   private showReview(): void {

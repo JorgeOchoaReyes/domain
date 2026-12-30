@@ -268,3 +268,106 @@ export function sizeLabel(bytes: number | undefined): string {
   if (!bytes) return "";
   return bytes >= 1e9 ? `≈${(bytes / 1e9).toFixed(1)} GB` : `≈${Math.max(1, Math.round(bytes / 1e6))} MB`;
 }
+
+// --- speaking -----------------------------------------------------------------
+
+/** The workers' natural voices: Supertonic 2, run on the office's computer (≈262 MB, downloaded once). */
+export const DEFAULT_SPEECH_MODEL = "onnx-community/Supertonic-TTS-2-ONNX";
+
+/** Its voices. A character's voice is kept as "st:<id>". */
+export const NATURAL_VOICES: readonly { id: string; name: string; about: string }[] = [
+  { id: "F1", name: "Natural 1", about: "female" },
+  { id: "M1", name: "Natural 2", about: "male" },
+  { id: "F2", name: "Natural 3", about: "female" },
+  { id: "M2", name: "Natural 4", about: "male" },
+  { id: "F3", name: "Natural 5", about: "female" },
+  { id: "M3", name: "Natural 6", about: "male" },
+  { id: "F4", name: "Natural 7", about: "female" },
+  { id: "M4", name: "Natural 8", about: "male" },
+  { id: "F5", name: "Natural 9", about: "female" },
+  { id: "M5", name: "Natural 10", about: "male" },
+];
+
+/** A worker's natural voice when none was picked for it: always the same one for the same worker. */
+export function naturalVoiceFor(seed: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+  return NATURAL_VOICES[(h >>> 0) % NATURAL_VOICES.length].id;
+}
+
+/** What an agent wrote, the way you'd say it: no markdown, code blocks, links or emoji. */
+export function spokenText(text: string): string {
+  return text
+    .replace(/```[\s\S]*?(?:```|$)/g, " ")
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, "a link")
+    .replace(/^\s{0,3}(?:#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "")
+    .replace(/[`*~|]+/g, "")
+    // snake_case and paths are read as words; the dot in "main.ts" is said.
+    .replace(/(\w)_(?=\w)/g, "$1 ")
+    .replace(/(\w)\.(?=[a-z]{1,4}\b)/g, "$1 dot ")
+    .replace(/(\w)[\\/](?=\w)/g, "$1 ")
+    .replace(/[→⇒]/g, " to ")
+    .replace(/&/g, " and ")
+    .replace(/[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u{1F1E6}-\u{1F1FF}\uFE0F\u200D\u20E3]/gu, " ")
+    .replace(/([^\s.!?:;,])[ \t]*\n+/g, "$1. ")
+    .replace(/\s+/g, " ")
+    .replace(/ ([.,!?;:])/g, "$1")
+    .trim();
+}
+
+/** The longest piece spoken in one go. */
+export const MAX_SPOKEN = 240;
+
+/**
+ * What to say, in pieces: a sentence or two each, so the first is heard
+ * right away while the next is being made.
+ */
+export function speechChunks(text: string, max = MAX_SPOKEN): string[] {
+  const out: string[] = [];
+  const add = (s: string) => {
+    const last = out.at(-1);
+    // Short ones go together ("Sure. I can do that."): they sound better, and there are fewer gaps.
+    if (last !== undefined && last.length < 40 && last.length + s.length < max) out[out.length - 1] = `${last} ${s}`;
+    else out.push(s);
+  };
+  // Ends are followed by a space: "3.14" and "v1.2" aren't.
+  for (const sentence of spokenText(text).split(/(?<=[.!?])\s+/)) {
+    let s = sentence.trim();
+    while (s.length > max) {
+      // Too long for one breath: at a comma, else a space.
+      const cut = Math.max(s.lastIndexOf(", ", max - 2) + 1, 0) || s.lastIndexOf(" ", max) || max;
+      const at = cut > 0 ? cut : max;
+      add(s.slice(0, at).trim());
+      s = s.slice(at).trim();
+    }
+    if (/[\p{L}\p{N}]/u.test(s)) add(s);
+  }
+  return out;
+}
+
+/** 16-bit mono samples as a WAV file. */
+export function wavBytes(pcm: Int16Array, rate: number): Uint8Array {
+  const out = new Uint8Array(44 + pcm.length * 2);
+  const v = new DataView(out.buffer);
+  const tag = (at: number, s: string) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  tag(0, "RIFF");
+  v.setUint32(4, 36 + pcm.length * 2, true);
+  tag(8, "WAVEfmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true);
+  v.setUint16(32, 2, true);
+  v.setUint16(34, 16, true);
+  tag(36, "data");
+  v.setUint32(40, pcm.length * 2, true);
+  out.set(pcmBytes(pcm), 44);
+  return out;
+}
+
+/** "Okay, thanks, bye!": the end of a conversation, not something to answer. */
+export function isGoodbye(text: string): boolean {
+  return /^(?:(?:ok(?:ay)?|alright|all right|great|cool|perfect|thanks|thank you|well)[\s,.!]+)*(?:bye(?:[\s-]?bye)?|good ?bye|see you(?: later| soon)?|see ya|that'?s all|that is all|talk (?:to you )?later)(?:[\s,.!]+(?:thanks|thank you|then|for now|bye))*[\s.!]*$/i.test(text.trim());
+}

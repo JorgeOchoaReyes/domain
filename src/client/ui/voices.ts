@@ -20,7 +20,7 @@ export function openVoices(send: (m: ClientMessage) => void, isHost: boolean): v
         ? `✅ Connected — ${s.voices.length} voice${s.voices.length === 1 ? "" : "s"}`
         : s.error
           ? `⚠️ ${esc(s.error)}`
-          : "Not set up — workers use this computer's voices.";
+          : "Not set up. Workers speak in the free natural voices made on this computer (Settings → Voice).";
     body.innerHTML = `
       <p class="ls-intro">Give workers lifelike voices with <b>ElevenLabs</b>. Paste your API key (elevenlabs.io → Profile → API keys). It stays on this computer, in <code>~/.domain/elevenlabs.json</code> — never in a project — and only this computer talks to ElevenLabs. Speech uses your ElevenLabs credits.</p>
       ${

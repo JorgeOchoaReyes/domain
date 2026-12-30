@@ -53,6 +53,15 @@ function partsOf(name: StudioModel): Promise<Part[]> {
         g.setIndex(m.geometry.index!.clone());
         g.applyMatrix4(m.matrixWorld);
         const mat = m.material as THREE.MeshStandardMaterial;
+        // Glass that bends light has three draw everything behind it a second time: with the clock
+        // on the wall in view, the whole office twice a frame. Plain see-through glass looks the same here.
+        const glass = m.material as THREE.MeshPhysicalMaterial;
+        if (glass.transmission > 0) {
+          glass.transmission = 0;
+          glass.transparent = true;
+          glass.opacity = 0.12;
+          glass.depthWrite = false;
+        }
         // Leaves are cut out, not blended: they sort right and cast a leafy shadow.
         if (mat.alphaTest > 0) mat.side = THREE.DoubleSide;
         by.set(mat, [...(by.get(mat) ?? []), g]);
