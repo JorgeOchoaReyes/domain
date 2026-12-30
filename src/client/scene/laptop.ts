@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Terminal } from "@xterm/headless";
 import type { WorkerStatus } from "../../shared/protocol.js";
 import { STATUS_BULB } from "./characters.js";
-import { mesh, roundedBox, toon } from "./toon.js";
+import { FONT, mesh, roundedBox, toon } from "./toon.js";
 
 /**
  * A laptop on a desk whose screen shows its worker's terminal, live. Output is
@@ -15,11 +15,11 @@ const ROWS = 24;
 const W = 512;
 const H = 320;
 const BAR = 18;
-const BG = "#1e1f2e";
-const FG = "#cdd6f4";
+const BG = "#1f1e1b";
+const FG = "#e6e0d3";
 const BASE16 = [
   "#45475a", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5", "#bac2de",
-  "#585b70", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5", "#a6adc8",
+  "#5a564c", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5", "#a6adc8",
 ];
 
 function paletteColor(n: number): string {
@@ -108,9 +108,9 @@ export class Laptop {
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.anisotropy = 4;
 
-    const shell = toon("#c9ced8");
+    const shell = toon("#c4bfb3");
     this.group.add(mesh(roundedBox(0.6, 0.03, 0.42, 0.03), shell, 0, 0.015, 0));
-    this.group.add(mesh(roundedBox(0.5, 0.005, 0.22, 0.02), toon("#3d405b"), 0, 0.032, 0.03, false));
+    this.group.add(mesh(roundedBox(0.5, 0.005, 0.22, 0.02), toon("#3b3a37"), 0, 0.032, 0.03, false));
     const lid = new THREE.Group();
     lid.position.set(0, 0.03, -0.2);
     lid.rotation.x = -0.32;
@@ -178,7 +178,7 @@ export class Laptop {
       g.fillStyle = "#313244";
       g.fillRect(0, 0, W, H);
       g.fillStyle = "#6c7086";
-      g.font = '700 30px Nunito, ui-rounded, system-ui, sans-serif';
+      g.font = `700 30px ${FONT}`;
       g.textAlign = "center";
       g.textBaseline = "middle";
       g.fillText("💤 free desk", W / 2, H / 2);
@@ -188,7 +188,7 @@ export class Laptop {
     g.fillStyle = STATUS_BULB[this.status];
     g.fillRect(0, 0, W, BAR);
     g.fillStyle = "#1d1d1d";
-    g.font = '800 12px Nunito, ui-rounded, system-ui, sans-serif';
+    g.font = `800 12px ${FONT}`;
     g.textAlign = "left";
     g.textBaseline = "middle";
     g.fillText(this.title, 8, BAR / 2 + 1);
@@ -202,7 +202,7 @@ export class Laptop {
 export function myLaptopProp(): THREE.Group {
   const g = new THREE.Group();
   g.add(mesh(roundedBox(0.42, 0.025, 0.3, 0.012), toon("#c9ccd6"), 0, 0.0125, 0));
-  g.add(mesh(roundedBox(0.36, 0.006, 0.12, 0.003), toon("#3a3d5c"), 0, 0.027, 0.03, false));
+  g.add(mesh(roundedBox(0.36, 0.006, 0.12, 0.003), toon("#3b3a37"), 0, 0.027, 0.03, false));
   const lid = new THREE.Group();
   lid.position.set(0, 0.025, -0.15);
   lid.rotation.x = -0.32;
@@ -212,7 +212,7 @@ export function myLaptopProp(): THREE.Group {
   screen.position.set(0, 0.14, 0.0095);
   lid.add(screen);
   // A sticker on the back.
-  lid.add(mesh(new THREE.CircleGeometry(0.04, 16), toon("#ff8a5b"), 0, 0.15, -0.0095, false).rotateY(Math.PI));
+  lid.add(mesh(new THREE.CircleGeometry(0.04, 16), toon("#b8502f"), 0, 0.15, -0.0095, false).rotateY(Math.PI));
   g.add(lid);
   return g;
 }

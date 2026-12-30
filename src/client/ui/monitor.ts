@@ -343,7 +343,7 @@ export class MonitorView {
       if (c.height !== h) c.height = h;
       const g = c.getContext("2d")!;
       const pad = Math.round(6 * dpr);
-      g.fillStyle = "#1e1f2e";
+      g.fillStyle = "#1f1e1b";
       g.fillRect(0, 0, w, h);
       this.a.paintTerminal(id, g, pad, pad, w - pad * 2, h - pad * 2);
     }

@@ -2,33 +2,34 @@ import * as THREE from "three";
 import type { AgentKind, Look, WorkerStatus } from "../../shared/protocol.js";
 import { defaultLook, type CharacterLook } from "../../shared/team.js";
 import { AGENT_LABELS, HAIR_COLORS, SHIRT_COLORS, SKIN_TONES, doingLabel } from "../../shared/protocol.js";
-import { cardSprite, disposeSprite, INK, mesh, textSprite, toon, toonUnique } from "./toon.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { cardSprite, disposeSprite, INK, lathe, mesh, textSprite, tone, toon, toonUnique } from "./toon.js";
 
 /**
  * The two kinds of character in the office, both facing +z:
- *  - Person: you and the other people in the room — a round head with a
- *    smile, a shirt in the color you picked, and a hairdo.
- *  - Bot: a worker — a little bean with big eyes and an antenna whose bulb
- *    shows its status. By default it's colored by the agent it runs and wears
- *    a headset; one of your team's characters has its own color, face, hat
+ *  - Person: you and the other people in the room — a shirt in the
+ *    color you picked, and a hairdo.
+ *  - Bot: a worker — a small robot: a ceramic head with a dark glass visor
+ *    and two lit eyes, a body in its agent's color, and a light on its chest
+ *    and antenna for its status. By default it wears a headset; one of your team's characters has its own color, face, hat
  *    and accessory (see shared/team.ts), and its name on its card.
  */
 
 export const AGENT_COLOR: Record<AgentKind, string> = {
-  claude: "#f08a5d",
-  codex: "#5bc0eb",
-  opencode: "#9b5de5",
-  gemini: "#ffc145",
+  claude: "#d97a56",
+  codex: "#5b8fa8",
+  opencode: "#7d6a9c",
+  gemini: "#d6a23f",
 };
 
 export const STATUS_BULB: Record<WorkerStatus, string> = {
-  booting: "#adb5bd",
-  idle: "#8ecae6",
-  working: "#ffd166",
-  waiting: "#ef476f",
-  presenting: "#c77dff",
-  done: "#06d6a0",
-  asleep: "#5c6b8a",
+  booting: "#b3aea3",
+  idle: "#a9c3cc",
+  working: "#e9bd57",
+  waiting: "#c9483a",
+  presenting: "#7d6a9c",
+  done: "#6fae86",
+  asleep: "#6d7580",
 };
 
 const HIPS = 0.52;
@@ -68,24 +69,30 @@ export class Person {
     this.skin = toonUnique(SKIN_TONES[look.skin]);
     this.hairMat = toonUnique(HAIR_COLORS[look.hairColor]);
     this.hairMat.side = THREE.DoubleSide;
-    const pants = toon("#3d405b");
+    const pants = toon("#3a3c42");
     const ink = toon("#1d1d1d");
 
     this.root.add(this.body);
-    this.body.add(mesh(new THREE.CapsuleGeometry(0.26, 0.28, 6, 12), this.shirt, 0, 0.74, 0));
+    this.body.add(mesh(lathe([[0, 0.44], [0.17, 0.44], [0.205, 0.5], [0.215, 0.7], [0.245, 0.88], [0.22, 0.99], [0.12, 1.05], [0, 1.06]], 24), this.shirt, 0, 0, 0));
 
-    this.head.position.y = 1.34;
+    this.body.add(mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.14, 14), this.skin, 0, 1.09, 0));
+    this.head.position.y = 1.33;
+    this.head.scale.set(0.68, 0.76, 0.72);
     this.head.add(mesh(new THREE.SphereGeometry(0.34, 22, 16), this.skin));
     this.head.add(this.hair);
     for (const sx of [-1, 1]) {
-      const eye = mesh(new THREE.SphereGeometry(0.055, 10, 8), ink, sx * 0.12, 0.02, 0.3, false);
+      const eye = mesh(new THREE.SphereGeometry(0.036, 10, 8), ink, sx * 0.12, 0.02, 0.312, false);
       this.eyes.push(eye);
       this.head.add(eye);
-      this.head.add(mesh(new THREE.SphereGeometry(0.05, 10, 8), toon("#ff9f9f"), sx * 0.2, -0.08, 0.27, false));
+      const brow = mesh(new THREE.CapsuleGeometry(0.011, 0.07, 3, 6), this.hairMat, sx * 0.12, 0.105, 0.315, false);
+      brow.rotation.z = Math.PI / 2 - sx * 0.12;
+      this.head.add(brow);
+      this.head.add(mesh(new THREE.SphereGeometry(0.055, 10, 8), this.skin, sx * 0.335, -0.01, 0, false));
     }
-    const smile = mesh(new THREE.TorusGeometry(0.06, 0.015, 6, 12, Math.PI), ink, 0, -0.08, 0.32, false);
-    smile.rotation.z = Math.PI;
+    const smile = mesh(new THREE.TorusGeometry(0.06, 0.009, 6, 12, Math.PI * 0.7), ink, 0, -0.09, 0.318, false);
+    smile.rotation.z = Math.PI * 1.15;
     this.head.add(smile);
+    this.head.add(mesh(new THREE.SphereGeometry(0.036, 10, 8), this.skin, 0, -0.03, 0.34, false));
     this.body.add(this.head);
 
     const limb = (len: number, r: number, mat: THREE.Material, x: number, y: number) => {
@@ -95,12 +102,12 @@ export class Person {
       this.body.add(pivot);
       return pivot;
     };
-    this.legL = limb(0.22, 0.1, pants, -0.12, HIPS);
-    this.legR = limb(0.22, 0.1, pants, 0.12, HIPS);
-    this.armL = limb(0.24, 0.08, this.shirt, -0.33, 0.92);
-    this.armR = limb(0.24, 0.08, this.shirt, 0.33, 0.92);
+    this.legL = limb(0.26, 0.085, pants, -0.105, HIPS);
+    this.legR = limb(0.26, 0.085, pants, 0.105, HIPS);
+    this.armL = limb(0.3, 0.062, this.shirt, -0.275, 0.95);
+    this.armR = limb(0.3, 0.062, this.shirt, 0.275, 0.95);
     for (const arm of [this.armL, this.armR]) {
-      arm.add(mesh(new THREE.SphereGeometry(0.085, 12, 10), this.skin, 0, -0.38, 0));
+      arm.add(mesh(new THREE.SphereGeometry(0.062, 12, 10), this.skin, 0, -0.41, 0));
     }
     this.buildHair();
     this.tagged = opts.tag !== false;
@@ -115,7 +122,7 @@ export class Person {
     }
     this.tagText = name;
     this.tag = textSprite(name, { bg: "#fffaf3", size: 34 });
-    this.tag.position.y = 2.05;
+    this.tag.position.y = 1.86;
     this.root.add(this.tag);
   }
 
@@ -128,9 +135,9 @@ export class Person {
     )
       return;
     this.look = { ...look };
-    this.shirt.color.set(SHIRT_COLORS[look.shirt]);
-    this.skin.color.set(SKIN_TONES[look.skin]);
-    this.hairMat.color.set(HAIR_COLORS[look.hairColor]);
+    this.shirt.color.copy(tone(SHIRT_COLORS[look.shirt]));
+    this.skin.color.copy(tone(SKIN_TONES[look.skin]));
+    this.hairMat.color.copy(tone(HAIR_COLORS[look.hairColor]));
     this.buildHair();
   }
 
@@ -237,24 +244,28 @@ function geo(): ReturnType<typeof makeGeometry> {
 function makeGeometry() {
   const half = (r: number) => new THREE.SphereGeometry(r, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2);
   return {
-    body: new THREE.CapsuleGeometry(0.28, 0.3, 8, 16),
-    eye: new THREE.SphereGeometry(0.09, 12, 10),
-    pupil: new THREE.SphereGeometry(0.045, 10, 8),
-    lid: new THREE.BoxGeometry(0.2, 0.025, 0.06),
+    torso: lathe([[0, 0.17], [0.13, 0.17], [0.2, 0.21], [0.235, 0.3], [0.235, 0.38], [0.2, 0.45], [0.12, 0.485], [0, 0.49]], 28),
+    neck: new THREE.CylinderGeometry(0.1, 0.12, 0.07, 18),
+    head: new THREE.SphereGeometry(0.28, 32, 22).scale(1, 0.84, 0.96),
+    // The visor: a patch of the same egg, standing a hair proud of the front.
+    visor: new THREE.SphereGeometry(0.2865, 30, 14, Math.PI / 2 - 0.98, 1.96, 1.12, 0.86).scale(1, 0.84, 0.96),
+    eye: new THREE.CapsuleGeometry(0.021, 0.045, 4, 10),
+    chest: new THREE.CapsuleGeometry(0.014, 0.09, 4, 8).rotateZ(Math.PI / 2),
+    joint: new THREE.SphereGeometry(0.05, 12, 10),
     band: new THREE.TorusGeometry(0.29, 0.025, 6, 20, Math.PI),
     cup: new THREE.SphereGeometry(0.07, 10, 8),
     bigCup: new THREE.CylinderGeometry(0.1, 0.1, 0.07, 14),
     mic: new THREE.CylinderGeometry(0.012, 0.012, 0.2, 5),
-    antenna: new THREE.CylinderGeometry(0.015, 0.015, 0.22, 6),
-    bulb: new THREE.SphereGeometry(0.075, 12, 10),
-    arm: new THREE.CapsuleGeometry(0.055, 0.16, 4, 8),
+    antenna: new THREE.CylinderGeometry(0.008, 0.012, 0.16, 8),
+    bulb: new THREE.SphereGeometry(0.036, 12, 10),
+    arm: new THREE.CapsuleGeometry(0.04, 0.17, 4, 10),
     foot: new THREE.CapsuleGeometry(0.06, 0.1, 4, 8),
-    smile: new THREE.TorusGeometry(0.07, 0.014, 6, 12, Math.PI),
-    grin: new THREE.CircleGeometry(0.085, 14, Math.PI, Math.PI),
+    smile: new THREE.TorusGeometry(0.045, 0.007, 6, 14, Math.PI),
+    grin: new THREE.CircleGeometry(0.05, 16, Math.PI, Math.PI),
     lens: new THREE.BoxGeometry(0.15, 0.09, 0.03),
     bridge: new THREE.BoxGeometry(0.08, 0.02, 0.02),
     ring: new THREE.TorusGeometry(0.075, 0.012, 6, 16),
-    brow: new THREE.BoxGeometry(0.11, 0.022, 0.03),
+    brow: new THREE.BoxGeometry(0.075, 0.012, 0.012),
     dome: half(0.285),
     beanieBand: new THREE.TorusGeometry(0.275, 0.035, 6, 20),
     pompom: new THREE.SphereGeometry(0.06, 10, 8),
@@ -273,7 +284,15 @@ function makeGeometry() {
   };
 }
 
-const GOLD = "#ffd166";
+const GOLD = "#c9a24d";
+
+/** What every robot's made of: glazed ceramic, smoked glass, dark rubber, and the light in its eyes. */
+const SHELL = new THREE.MeshStandardMaterial({ color: "#efebe3", roughness: 0.32, metalness: 0 });
+const GLASS = new THREE.MeshStandardMaterial({ color: "#101214", roughness: 0.08, metalness: 0.2 });
+const RUBBER = new THREE.MeshStandardMaterial({ color: "#2a2927", roughness: 0.7 });
+/** Every painted part of a still robot, its colors in its vertices. */
+const PAINTED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 });
+const LED = new THREE.MeshBasicMaterial({ color: "#d9f6ff" });
 
 export class Bot {
   readonly root = new THREE.Group();
@@ -302,8 +321,7 @@ export class Bot {
     this.lookKey = Bot.keyFor(agent, look);
     this.name = name;
     const g = geo();
-    const skin = toonUnique(l.color);
-    const white = toon("#ffffff");
+    const skin = new THREE.MeshStandardMaterial({ color: tone(l.color), roughness: 0.42 });
     const ink = toon("#1d1d1d");
     const dark = toon(INK);
     const add = (geometry: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, shadow = false) => {
@@ -313,29 +331,64 @@ export class Bot {
     };
 
     this.root.add(this.body);
-    add(g.body, skin, 0, 0.55, 0, true);
-    this.buildFace(l, add, white, ink, dark);
+    add(g.torso, skin, 0, 0, 0, true);
+    add(g.neck, RUBBER, 0, 0.5, 0);
+    add(g.head, SHELL, 0, 0.74, 0, true);
+    add(g.visor, GLASS, 0, 0.74, 0);
+    this.buildFace(l, add, dark);
     this.buildHat(l, add, dark);
     this.buildAccessory(l, add, ink, dark);
     // Antenna with the status bulb.
-    add(g.antenna, dark, 0, 1.07, 0);
+    add(g.antenna, RUBBER, 0, 1.04, 0);
     this.bulb = toonUnique(STATUS_BULB.booting);
-    add(g.bulb, this.bulb, 0, 1.2, 0);
+    add(g.bulb, this.bulb, 0, 1.14, 0);
+    add(g.chest, this.bulb, 0, 0.35, 0.236);
 
     const arm = (x: number) => {
       const pivot = new THREE.Group();
-      pivot.position.set(x, 0.58, 0.05);
-      pivot.add(mesh(g.arm, skin, 0, -0.12, 0));
+      pivot.position.set(x, 0.42, 0.03);
+      pivot.add(mesh(g.joint, RUBBER, 0, 0, 0, false));
+      pivot.add(mesh(g.arm, SHELL, 0, -0.13, 0));
       this.body.add(pivot);
       return pivot;
     };
-    this.armL = arm(-0.3);
-    this.armR = arm(0.3);
+    this.armL = arm(-0.25);
+    this.armR = arm(0.25);
     for (const sx of [-1, 1]) {
-      const foot = add(g.foot, skin, sx * 0.12, 0.2, 0.05, true);
+      const foot = add(g.foot, RUBBER, sx * 0.11, 0.1, 0.05, true);
       foot.rotation.x = Math.PI / 2;
       this.feet.push(foot);
     }
+  }
+
+  /**
+   * A look as a few still pieces (everything painted, the glass, the lights):
+   * a robot is twenty-odd meshes, too many to have one sitting at every free desk.
+   */
+  static still(look: CharacterLook): { geometry: THREE.BufferGeometry; material: THREE.Material }[] {
+    const bot = new Bot("claude", look);
+    bot.bulb.color.set(STATUS_BULB.booting);
+    bot.root.updateMatrixWorld(true);
+    const by = new Map<THREE.Material, THREE.BufferGeometry[]>([[PAINTED, []], [GLASS, []], [LED, []]]);
+    bot.root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      const own = m.material as THREE.MeshStandardMaterial;
+      const material = own === (GLASS as THREE.Material) || own === (LED as unknown) ? own : PAINTED;
+      const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", src.attributes.position);
+      g.setAttribute("normal", src.attributes.normal);
+      if (material === PAINTED) {
+        const n = src.attributes.position.count;
+        const c = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) own.color.toArray(c, i * 3);
+        g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+      }
+      by.get(material)!.push(g.applyMatrix4(m.matrixWorld));
+    });
+    bot.dispose();
+    return [...by].filter(([, gs]) => gs.length).map(([material, gs]) => ({ material, geometry: mergeGeometries(gs) }));
   }
 
   /** The key a look builds to; a bot whose key differs needs rebuilding. */
@@ -343,48 +396,38 @@ export class Bot {
     return look ? `${agent}|${look.color}|${look.face}|${look.hat}|${look.accessory}` : agent;
   }
 
-  private buildFace(
-    l: CharacterLook,
-    add: (g: THREE.BufferGeometry, m: THREE.Material, x?: number, y?: number, z?: number) => THREE.Mesh,
-    white: THREE.Material,
-    ink: THREE.Material,
-    dark: THREE.Material,
-  ): void {
+  /** Its expression, in light on the visor. */
+  private buildFace(l: CharacterLook, add: (g: THREE.BufferGeometry, m: THREE.Material, x?: number, y?: number, z?: number) => THREE.Mesh, dark: THREE.Material): void {
     const g = geo();
     for (const sx of [-1, 1]) {
-      const eye = add(g.eye, white, sx * 0.11, 0.7, 0.23);
-      eye.scale.z = 0.6;
-      const pupil = add(g.pupil, ink, sx * 0.11, 0.7, 0.29);
-      this.eyes.push(eye, pupil);
+      const eye = add(g.eye, LED, sx * 0.095, 0.745, 0.258);
+      eye.rotation.y = sx * 0.36;
+      eye.scale.z = 0.4;
+      this.eyes.push(eye);
       if (l.face === "wink" && sx === 1) {
         // One eye shut in a happy squint.
-        eye.scale.y = 0.15;
+        eye.scale.y = 0.2;
+        eye.scale.x = 1.7;
         eye.userData.squint = true;
-        pupil.visible = false;
       }
-      if (l.face === "sleepy") {
-        // Heavy lids halfway down.
-        const lid = add(g.lid, toon(l.color), sx * 0.11, 0.735, 0.27);
-        lid.scale.y = 2.4;
-      }
+      if (l.face === "sleepy") eye.userData.open = 0.45;
       if (l.face === "focused") {
-        const brow = add(g.brow, dark, sx * 0.11, 0.81, 0.27);
-        brow.rotation.z = sx * 0.35;
+        eye.userData.open = 0.75;
+        const brow = add(g.brow, LED, sx * 0.095, 0.808, 0.258);
+        brow.rotation.set(0, sx * 0.36, sx * 0.3);
       }
     }
     if (l.face === "cool") {
       // Shades over the eyes; no blinking behind them.
       this.canBlink = false;
-      for (const sx of [-1, 1]) add(g.lens, dark, sx * 0.1, 0.71, 0.3);
-      add(g.bridge, dark, 0, 0.72, 0.3);
+      for (const sx of [-1, 1]) add(g.lens, dark, sx * 0.1, 0.75, 0.29);
+      add(g.bridge, dark, 0, 0.76, 0.3);
     }
     if (l.face === "grin") {
-      // A wide open grin, sitting just proud of the face (tilted to follow its curve).
-      const mouth = add(g.grin, dark, 0, 0.585, 0.293);
-      mouth.rotation.x = -0.25;
-      mouth.scale.set(1, 0.85, 1);
+      const mouth = add(g.grin, LED, 0, 0.684, 0.274);
+      mouth.rotation.x = -0.2;
     } else if (l.face !== "focused") {
-      const mouth = add(g.smile, dark, 0, 0.6, 0.265);
+      const mouth = add(g.smile, LED, 0, 0.684, 0.27);
       mouth.rotation.z = Math.PI;
       if (l.face === "sleepy") mouth.scale.set(0.6, 0.5, 1);
     }
@@ -400,13 +443,13 @@ export class Bot {
     switch (l.hat) {
       case "headset": {
         // A band over the top, an ear cup each side, and a mic.
-        add(g.band, dark, 0, 0.72, 0).rotation.y = Math.PI / 2;
+        add(g.band, dark, 0, 0.72, 0);
         for (const sx of [-1, 1]) add(g.cup, dark, sx * 0.29, 0.72, 0);
         add(g.mic, dark, 0.25, 0.62, 0.12).rotation.set(0.9, 0, 0.5);
         break;
       }
       case "headphones": {
-        add(g.band, dark, 0, 0.72, 0).rotation.y = Math.PI / 2;
+        add(g.band, dark, 0, 0.72, 0);
         for (const sx of [-1, 1]) add(g.bigCup, accent, sx * 0.3, 0.72, 0).rotation.z = Math.PI / 2;
         break;
       }
@@ -514,10 +557,9 @@ export class Bot {
       chip: { text: chip[0], bg: chip[1], color: chip[2] },
       title: this.name ? `${this.name} · ${AGENT_LABELS[this.agent]}` : `${AGENT_LABELS[this.agent]} · ${hiredBy}`,
       body: activity,
-      bg: status === "waiting" ? "#ffc2d1" : status === "working" ? "#ffec99" : status === "done" ? "#caffbf" : "#fffaf3",
       border: hot ? STATUS_BULB[status] : undefined,
     });
-    this.card.position.y = 1.45;
+    this.card.position.y = 1.32;
     this.root.add(this.card);
   }
 
@@ -573,7 +615,7 @@ export class Bot {
 
     this.blinkAt -= dt;
     const closed = this.canBlink && this.blinkAt < 0.1;
-    for (const e of this.eyes) if (e.userData.squint !== true) e.scale.y = closed ? 0.12 : 1;
+    for (const e of this.eyes) if (e.userData.squint !== true) e.scale.y = (closed ? 0.12 : 1) * ((e.userData.open as number | undefined) ?? 1);
     if (this.blinkAt < 0) this.blinkAt = 2 + Math.random() * 4;
   }
 
@@ -583,7 +625,7 @@ export class Bot {
 }
 
 /** The chip of a worker waiting in line outside your office. */
-const IN_LINE: [string, string, string] = ["⏳ IN LINE", "#e0c3fc", INK];
+const IN_LINE: [string, string, string] = ["⏳ IN LINE", "#d6cbe0", INK];
 
 /** Status pill text, background and text color. */
 const CHIP: Record<WorkerStatus, [string, string, string]> = {
@@ -595,3 +637,34 @@ const CHIP: Record<WorkerStatus, [string, string, string]> = {
   done: ["✅ DONE", STATUS_BULB.done, INK],
   asleep: ["💤 ASLEEP", STATUS_BULB.asleep, "#ffffff"],
 };
+
+/** The off-duty colleagues' looks: which one sits where goes by the desk, so it's always the same one. */
+const COLLEAGUES: readonly CharacterLook[] = [
+  { color: "#5b8fa8", face: "smile", hat: "headphones", accessory: "none" },
+  { color: "#c4785a", face: "grin", hat: "none", accessory: "glasses" },
+  { color: "#7f9a6b", face: "sleepy", hat: "beanie", accessory: "none" },
+  { color: "#7d6a9c", face: "wink", hat: "cap", accessory: "none" },
+  { color: "#c99a3e", face: "smile", hat: "headset", accessory: "badge" },
+  { color: "#6d7f8c", face: "cool", hat: "none", accessory: "bowtie" },
+  { color: "#b5656b", face: "smile", hat: "none", accessory: "scarf" },
+];
+const baked = new Map<number, ReturnType<typeof Bot.still>>();
+
+/**
+ * Someone in the chair of a desk nobody's been hired for: a robot off the
+ * clock. Only a figure — no agent runs, so it costs nothing — until you put
+ * it to work.
+ */
+export function colleague(index: number): THREE.Group {
+  const k = (index * 3) % COLLEAGUES.length;
+  let parts = baked.get(k);
+  if (!parts) baked.set(k, (parts = Bot.still(COLLEAGUES[k])));
+  const g = new THREE.Group();
+  for (const p of parts) {
+    const m = new THREE.Mesh(p.geometry, p.material);
+    m.castShadow = p.material === PAINTED;
+    m.receiveShadow = m.castShadow;
+    g.add(m);
+  }
+  return g;
+}

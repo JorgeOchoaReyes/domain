@@ -1,3 +1,4 @@
+import { FONT } from "../scene/toon.js";
 import { BALL_COLORS, POCKETS, POOL_TABLE, type PoolGame } from "../../shared/pool.js";
 import { openModal } from "./modal.js";
 import { confetti, sound } from "./fx.js";
@@ -14,7 +15,7 @@ const CW = 640;
 const CH = 380;
 const RAIL = 34;
 const SCALE = (CW - RAIL * 2) / POOL_TABLE.length;
-const F = 'Nunito, ui-rounded, "Segoe UI", system-ui, sans-serif';
+const F = FONT;
 /** How long a full swing of the power meter takes (0 → 1 → 0), in seconds. */
 const SWING = 1.8;
 

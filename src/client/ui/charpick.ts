@@ -7,7 +7,8 @@ import { openModal } from "./modal.js";
 
 /**
  * "Pick your character": your name, skin tone, hair and shirt, with a 3D
- * preview you can drag to spin. Resolves once you enter the office.
+ * preview you can drag to spin. Resolves once you enter the office (or, when
+ * it's `again` from your profile, save).
  */
 
 const ADJ = ["Humble", "Brave", "Sunny", "Clever", "Cozy", "Swift", "Jolly", "Calm", "Witty", "Bold"];
@@ -23,7 +24,7 @@ const HAIR_LABEL: Record<string, string> = {
   bald: "Bald",
 };
 
-export function pickCharacter(name: string, look: Look): Promise<{ name: string; look: Look }> {
+export function pickCharacter(name: string, look: Look, again = false): Promise<{ name: string; look: Look }> {
   return new Promise((resolve) => {
     const cur: Look = { ...look };
     const body = document.createElement("div");
@@ -40,7 +41,7 @@ export function pickCharacter(name: string, look: Look): Promise<{ name: string;
       </div>`;
     const footer = document.createElement("div");
     footer.style.display = "contents";
-    footer.innerHTML = `<button class="btn surprise">🎲 Surprise me</button><span class="grow"></span><button class="btn primary enter">Enter the office 🚪</button>`;
+    footer.innerHTML = `<button class="btn surprise">🎲 Surprise me</button><span class="grow"></span><button class="btn primary enter">${again ? "Save" : "Enter the office 🚪"}</button>`;
 
     const input = body.querySelector<HTMLInputElement>(".name")!;
     input.value = name || `${pickOne(ADJ)} ${pickOne(ANIMAL)}`;

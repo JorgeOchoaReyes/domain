@@ -767,11 +767,11 @@ export class Office {
 
   /**
    * Something you say to a worker, typed into its CLI: in its review (it
-   * answers out loud), or over team chat (it answers in the chat, then carries
-   * on). Either way the answer comes back through its reply file. `quiet`
+   * answers out loud), over team chat (it answers in the chat, then carries
+   * on), or in person at its desk ("aloud": the same, kept short enough to say). Either way the answer comes back through its reply file. `quiet`
    * leaves it out of the worker's thread (a message to everyone is in #team).
    */
-  say(deskId: string, text: string, via: "review" | "chat" | "auto" = "auto", quiet = false): boolean {
+  say(deskId: string, text: string, via: "review" | "chat" | "aloud" | "auto" = "auto", quiet = false): boolean {
     const seat = this.seats.find((s) => s.desk.id === deskId);
     const said = text.trim().slice(0, 4000);
     if (!seat?.session || !said) return false;
@@ -782,6 +782,11 @@ export class Office {
       this.typeWhenFree(
         seat,
         `[Office hours] Your manager says: "${said.replace(/\s+/g, " ")}" — answer out loud by writing {"say": "...", "at": <now in ms>} to $DOMAIN_REPLY_FILE (see .domain/BRIEF.md).`,
+      );
+    } else if (via === "aloud") {
+      this.typeWhenFree(
+        seat,
+        `[Team chat] Your manager is at your desk, talking with you, and says: "${said.replace(/\s+/g, " ")}" — answer now, the way you'd say it out loud: one to three short sentences, no code, lists or markdown, by writing {"say": "...", "at": <now in ms>} to $DOMAIN_REPLY_FILE (see .domain/BRIEF.md). If it's something to do, say so first, then do it. Otherwise carry on with what you were doing.`,
       );
     } else {
       this.typeWhenFree(

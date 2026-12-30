@@ -143,8 +143,24 @@ await cmd("Page.navigate", { url: `http://localhost:${PAGE_PORT}/` });
 await until(() => !!window.domain, 30000, 500);
 await sleep(2000);
 await ev(() => [...document.querySelectorAll("button")].find((b) => /Enter the office/.test(b.textContent ?? ""))?.click());
-await sleep(2500);
+// --- 00. A first visit: "What do you want done?" -> a plan (started for real in step 12) --------------
+const typeAsk = async (text) => {
+  // (Select what's there: words you left unfinished are kept.)
+  await ev(() => { const a = document.querySelector(".quick-modal .qs-ask"); a.focus(); a.select(); });
+  await cmd("Input.insertText", { text });
+  await sleep(200);
+  await cmd("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  await cmd("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+  return until(() => { const s = [...document.querySelectorAll(".qs-steps input")].map((i) => i.value); return s.length ? s : null; }, 20000, 250);
+};
+const hello = await until(() => document.querySelector(".quick-modal .qs-setup .qs-row") && { title: document.querySelector(".quick-modal h2").textContent, ok: document.querySelectorAll(".qs-row.ok").length, next: document.querySelector(".qs-next").disabled }, 10000, 250);
+check("first visit: it asks what you want done, with the setup checked for you", !!hello && /Welcome/.test(hello.title) && hello.ok === 2 && hello.next, JSON.stringify(hello));
+const firstPlan = await typeAsk("Add a dark mode, and fix the login button on phones");
+check("say it, press Enter: a plan in steps to look over", firstPlan?.length === 2, JSON.stringify(firstPlan));
+await shot("00-first-plan.png");
+await sleep(500);
 await closeAll();
+check("closing it starts nothing: no goal, nobody hired", !!(await ev(() => window.domain.progress().goals.length === 0 && window.domain.office().desks.every((d) => !d.worker))));
 
 // --- 0a. The dock: a few clear buttons, the rest under More ---------------------------
 const dock = await ev(() => [...document.querySelectorAll(".dock > .btn, .dock-more-wrap > .btn")].map((b) => b.dataset.act));
@@ -510,6 +526,37 @@ await ev(() => document.querySelector(".su-resume")?.click());
 const resumed = await until(() => window.domain.progress().session && JSON.stringify({ eod: window.domain.progress().session.eod, minutes: window.domain.progress().session.minutes }), 8000);
 check("Resume yesterday: same plan, session on", !!resumed, resumed ?? "");
 
+// --- 9b. The pipeline: J, hand out, and the table in Mission control ----------------------------------
+await closeAll();
+await ev(() => window.domain.net.send({ t: "goalCreate", title: "Pipeline e2e", why: "", tasks: ["Pipe one", "Pipe two"], kind: "build" }));
+await until(() => window.domain.progress?.()?.goals?.some((g) => g.title === "Pipeline e2e") ?? true, 5000, 250);
+await sleep(600);
+await key("j");
+const pickedGoal = await until(() => {
+  const s = document.querySelector(".pl-pick");
+  if (!s) return document.querySelector(".pl-top h3")?.textContent ?? null;
+  const o = [...s.options].find((x) => /Pipeline e2e/.test(x.text));
+  if (!o) return null;
+  s.value = o.value;
+  s.dispatchEvent(new Event("change", { bubbles: true }));
+  return o.text;
+}, 5000, 250);
+const plCards = await until(() => [...document.querySelectorAll(".pl-card b")].filter((b) => /^Pipe (one|two)$/.test(b.textContent)).length, 5000, 250);
+check("J: the pipeline shows the goal's tasks in lanes", /Pipeline e2e/.test(pickedGoal ?? "") && plCards === 2, `${pickedGoal} · ${plCards} cards`);
+const plNext = await ev(() => document.querySelector(".pl-next")?.innerText);
+check("pipeline: says what's next", !!plNext, plNext ?? "");
+const canHand = await ev(() => { const b = document.querySelector('.pipeline-modal [data-do="handout"]'); b?.click(); return !!b; });
+if (canHand) {
+  const moved = await until(() => { const l = document.querySelectorAll(".pl-lane"); return [...l].slice(1).some((x) => /Pipe (one|two)/.test(x.textContent)); }, 10000, 400);
+  check("pipeline: Hand out puts waiting tasks on free workers", !!moved);
+} else results.push("SKIP  pipeline: nobody free to hand out to");
+await shot("09b-pipeline.png");
+await closeAll();
+await ev(() => window.domain.player.placeAt(-25.15, -2.5, Math.PI));
+await sleep(700);
+await key("e");
+check("E at the table in Mission control opens the pipeline", !!(await until(() => !!document.querySelector(".pipeline-modal"), 4000, 250)));
+
 // --- 10. Agent CLIs: versions and updates; restarting a worker -------------------------------------
 await closeAll();
 await ev(() => document.querySelector('.dock [data-act="more"]').click());
@@ -546,6 +593,20 @@ if (localOnes) {
   await shot("11-local-models.png");
   await closeAll();
 } else results.push("SKIP  local models: none running on this computer");
+
+// --- 12. Ask for something (Y): a plan, Start, and it's handed out by itself -----------------------------
+await closeAll();
+await ev(() => window.domain.player.unlock?.());
+await key("y");
+await until(() => !!document.querySelector(".quick-modal .qs-ask"), 5000, 250);
+const plan = await typeAsk("Write a haiku about ducks, and draw a small duck in text");
+await ev(() => (window.__goals = window.domain.progress().goals.map((g) => g.id)));
+await ev(() => document.querySelector('.quick-modal [data-do="start"]')?.click());
+const out = await until(() => { const g = window.domain.progress().goals.find((x) => !window.__goals.includes(x.id)); return g && g.tasks.length && g.tasks.every((t) => t.status !== "todo") ? g.tasks.map((t) => `${t.title} → ${t.deskId}`) : null; }, 60000, 500);
+check("Y → Enter → Start: every step is with someone, no more clicks", plan?.length === 2 && out?.length === 2, JSON.stringify(out ?? plan));
+check("and the pipeline opens on it", !!(await ev(() => !!document.querySelector(".pipeline-modal"))));
+await shot("12-ask-pipeline.png");
+await closeAll();
 
 console.log(results.join("\n"));
 const failed = results.filter((r) => r.startsWith("FAIL")).length;

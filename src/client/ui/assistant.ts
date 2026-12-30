@@ -111,21 +111,8 @@ export class Assistant {
     }
   }
 
-  /** First visit: offer the tour, then carry on with `then` (e.g. the stand-up). */
-  welcome(name: string, then: () => void, quickStart?: () => void): void {
-    // Nobody hired yet: the fastest way in is a team of three and the stand-up.
-    if (quickStart) {
-      this.say(
-        {
-          id: "welcome",
-          urgency: 3,
-          text: `Hi ${name}! I'm Arnold. Fastest way in: I hire you three agents (a builder, a tester and a reviewer), then you just say what you want done. Or take the two-minute tour first.`,
-          action: { label: "⚡ Quick start", run: () => (this.markToured(), quickStart()) },
-        },
-        { label: "🗺 Tour first", run: () => this.startTour(then) },
-      );
-      return;
-    }
+  /** First visit to an office that's already going: offer the tour, then carry on with `then` (e.g. the stand-up). */
+  welcome(name: string, then: () => void): void {
     this.say(
       {
         id: "welcome",
@@ -288,7 +275,8 @@ export class Assistant {
     }
   }
 
-  private markToured(): void {
+  /** They know their way in: no more first-visit hello. */
+  markToured(): void {
     try {
       localStorage.setItem(TOUR_DONE, "1");
     } catch {
@@ -389,12 +377,12 @@ function safe(f: () => boolean): boolean {
 
 /** Arnold: a round little robot with an antenna, in the game's toon style. */
 const PIP_SVG = `<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">
-  <line x1="32" y1="10" x2="32" y2="3" stroke="#2b2d42" stroke-width="3" stroke-linecap="round"/>
-  <circle class="pip-bulb" cx="32" cy="4" r="4" fill="#ffd166" stroke="#2b2d42" stroke-width="2.5"/>
-  <rect x="8" y="10" width="48" height="40" rx="18" fill="#5bc0eb" stroke="#2b2d42" stroke-width="3.5"/>
-  <rect x="15" y="19" width="34" height="20" rx="10" fill="#fffaf3" stroke="#2b2d42" stroke-width="2.5"/>
-  <circle class="pip-eye" cx="25" cy="29" r="3.6" fill="#2b2d42"/>
-  <circle class="pip-eye" cx="39" cy="29" r="3.6" fill="#2b2d42"/>
-  <path d="M27 34 q5 4 10 0" stroke="#2b2d42" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-  <rect x="20" y="50" width="24" height="8" rx="4" fill="#3d405b" stroke="#2b2d42" stroke-width="2.5"/>
+  <line x1="32" y1="10" x2="32" y2="3" stroke="#26241f" stroke-width="3" stroke-linecap="round"/>
+  <circle class="pip-bulb" cx="32" cy="4" r="4" fill="#e3b34c" stroke="#26241f" stroke-width="2.5"/>
+  <rect x="8" y="10" width="48" height="40" rx="18" fill="#5b8fa8" stroke="#26241f" stroke-width="3.5"/>
+  <rect x="15" y="19" width="34" height="20" rx="10" fill="#fbf8f1" stroke="#26241f" stroke-width="2.5"/>
+  <circle class="pip-eye" cx="25" cy="29" r="3.6" fill="#26241f"/>
+  <circle class="pip-eye" cx="39" cy="29" r="3.6" fill="#26241f"/>
+  <path d="M27 34 q5 4 10 0" stroke="#26241f" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+  <rect x="20" y="50" width="24" height="8" rx="4" fill="#3b3a37" stroke="#26241f" stroke-width="2.5"/>
 </svg>`;

@@ -360,6 +360,9 @@ export type ClientMessage =
   /** How the voice model is (answered with "whisper"); and download it now (Settings → Voice). */
   | { t: "whisperGet" }
   | { t: "whisperPrepare" }
+  /** The natural voices (answered with "speech"); and download or warm them up now. A "tts" in one is asked for as "st:<id>". */
+  | { t: "speechGet" }
+  | { t: "speechPrepare" }
   /** Where the repo stands: your branch, agents' branches, open pull requests (answered with "repoStatus"). */
   | { t: "repoStatus" }
   /** Answer a worker's "I'll take it": let them, ask someone else, or leave it for whoever's free. */
@@ -473,8 +476,8 @@ export type ClientMessage =
   | { t: "wake"; deskId?: string }
   // --- team chat ---------------------------------------------------------------------
   | { t: "chatGet" }
-  /** A message to a worker (its desk id) or everyone ("team"); `raw` types it straight into the terminal. */
-  | { t: "chatSend"; to: string; text: string; raw?: boolean }
+  /** A message to a worker (its desk id) or everyone ("team"); `raw` types it straight into the terminal; `aloud`: said to it in person (it answers out loud, briefly). */
+  | { t: "chatSend"; to: string; text: string; raw?: boolean; aloud?: boolean }
   /** To the people in the office (#people): never to the workers. */
   | { t: "peopleSend"; text: string }
   /** What a worker's screen says right now. */
@@ -577,13 +580,15 @@ export type ServerMessage =
   | { t: "lessons"; state: LessonsState; syncing: boolean }
   | { t: "voices"; state: VoicesState }
   /** Speech for a "tts" request: MP3 as base64, or why not. */
-  | { t: "ttsAudio"; id: string; audio?: string; error?: string }
+  | { t: "ttsAudio"; id: string; audio?: string; type?: "audio/wav"; error?: string }
   /** Whether the 🎤 started the computer's dictation, and if not, how to start it by hand. */
   | { t: "dictated"; ok: boolean; error?: string }
   /** Words for a "transcribe", or why not (`fallback`: the voice model can't run here — use another way). */
   | { t: "transcribed"; id: string; text?: string; error?: string; fallback?: boolean }
   /** The voice model: not here yet, downloading (how far), ready, or failed. */
   | { t: "whisper"; state: WhisperState }
+  /** The workers' natural voices, made on the office's computer: the same. */
+  | { t: "speech"; state: WhisperState }
   | { t: "alumni"; list: Alumnus[] }
   | { t: "historyEvent"; event: HistoryEvent }
   /** Every chat thread, with its history. */

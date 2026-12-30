@@ -2,11 +2,11 @@ import { ingestAlumni, openFire } from "./ui/fire.js";
 import { needsAnswer } from "../shared/asking.js";
 import { ingestLessons, openLessons } from "./ui/lessons.js";
 import { ingestSkills } from "./ui/skills.js";
-import { duckWhileListening, ingestVoices, osDictationHint, speak, useVoices } from "./voice.js";
+import { duckWhileListening, ingestVoices, listenForTurn, naturalOn, naturalState, osDictationHint, prepareNatural, prepareWhisper, speak, stopSpeaking, useVoices, whisperState } from "./voice.js";
 import { openVoices } from "./ui/voices.js";
 import { openGiveTask } from "./ui/waiting.js";
 import type { AgentKind, ClientMessage, Desk, Look, OfficeState, Presentation } from "../shared/protocol.js";
-import { mayDirect, AGENT_KINDS, AGENT_LABELS, DEFAULT_LOOK, coerceLook } from "../shared/protocol.js";
+import { mayDirect, AGENT_LABELS, DEFAULT_LOOK, coerceLook } from "../shared/protocol.js";
 import {
   ARCADES,
   DESK_BY_ID,
@@ -65,7 +65,7 @@ import { ingestLogs, openLogs } from "./ui/logs.js";
 import { openOfficeMenu, type OfficeTile } from "./ui/officemenu.js";
 import { addRepoThen, ingestProjects, openProjects, projectBadge, projectState, setProjectSender } from "./ui/projects.js";
 import { ingestGithub } from "./ui/github.js";
-import { agentsState, ingestAgents, installAgent, isInstalled, setAgentsSender } from "./ui/agents.js";
+import { agentsState, ingestAgents, installAgent, setAgentsSender } from "./ui/agents.js";
 import { openAgentClis } from "./ui/agentclis.js";
 import { canUpdate, updateTarget } from "../shared/agents.js";
 import { openHire, openTeam, type TeamContext } from "./ui/team.js";
@@ -74,6 +74,8 @@ import { PodSigns } from "./scene/podsigns.js";
 import { openPolicy } from "./ui/policy.js";
 import { loopState, type LoopHandlers } from "./ui/loop.js";
 import { openHuddle } from "./ui/huddle.js";
+import { openPipeline } from "./ui/pipeline.js";
+import { MISSION } from "../shared/layout.js";
 import { ingestDemo, openDemo } from "./ui/demo.js";
 import { Hud } from "./ui/hud.js";
 import { InboxPanel } from "./ui/inbox.js";
@@ -86,6 +88,9 @@ import { VR } from "./vr/xr.js";
 import { VrFlows } from "./vr/flows.js";
 import type { Idea } from "../shared/ideas.js";
 import { pickCharacter } from "./ui/charpick.js";
+import { openQuickStart, quickDraftArrived } from "./ui/quickstart.js";
+import { Rollout, staffFor } from "../shared/quickstart.js";
+import type { StandupDraft } from "../shared/standupDraft.js";
 import { esc, escapeModal, modalOpen } from "./ui/modal.js";
 import { GoalsWindow } from "./ui/goals.js";
 import { SessionPill, listenForRecap, openStartSession, showSessionSummary } from "./ui/session.js";
@@ -99,6 +104,10 @@ import { isIndoors } from "../shared/layout.js";
 import { ACHIEVEMENTS, EMPTY_PROGRESS, sessionLength, type Goal, type ProgressState } from "../shared/progress.js";
 import * as THREE from "three";
 import "./styles/main.css";
+import "./styles/office.css";
+import { sizeLabel } from "../shared/voice.js";
+import { Dialogue } from "./dialogue.js";
+import { TalkCard } from "./ui/talk.js";
 
 const INTERACT_RADIUS = 1.9;
 const PRESENCE_INTERVAL = 1000 / 15;
@@ -145,15 +154,25 @@ player.onView = (mode) => {
 document.body.classList.toggle("fp", player.view === "first");
 /** When the mouse capture last ended, so the Esc that ended it doesn't also open settings. */
 let unlockedAt = 0;
+/** The conversation you're in with a worker, if any (see talkKey). */
+let talk: Dialogue | null = null;
 player.onStep = (kind) => (kind === "land" ? sound.land() : sound.step());
 player.onCrash = (speed) => sound.crash(speed);
 // A hidden window stops the game loop: the engine mustn't drone on meanwhile (it picks up again when you are back).
 document.addEventListener("visibilitychange", () => document.hidden && engine(null));
-player.onLock = (locked) => {
+player.onLock = (locked, esc) => {
   document.body.classList.toggle("mouse-captured", locked);
   if (!locked) unlockedAt = performance.now();
+  if (esc) talk?.end();
 };
 let settings: Settings = loadSettings();
+// Once: pick the graphics that suit this computer's graphics card. (The desktop app used to run on
+// the weak one of two, and may have turned them down by itself.)
+if (settings.autoGraphics && !load<boolean>("domain.gfxPicked", false)) {
+  save("domain.gfxPicked", true);
+  settings = { ...settings, graphics: world.strongGpu ? "high" : "balanced" };
+  saveSettings(settings);
+}
 /** The background music (composed live); the jukeboxes and Settings pick it. */
 const music = new Music();
 // Browsers only let sound start after you click or press a key: start it then.
@@ -212,7 +231,7 @@ const hud = new Hud(hudRoot, {
   onInbox: () => inbox.toggle(),
   onGoals: () => openGoals(),
   onFocus: () => openFocus(),
-  onProfile: () => openProfile(me(), progress),
+  onProfile: () => openProfile(me(), progress, changeLook),
   onStandup: () => openStandupNow(),
   onTravel: () => openTravel(),
   onLaptop: () => openLaptop(),
@@ -242,27 +261,73 @@ const assistant = new Assistant(hudRoot, {
 /** When you last pressed a key or clicked (Arnold only nudges after a quiet spell). */
 let lastActivity = performance.now();
 for (const ev of ["keydown", "pointerdown"]) window.addEventListener(ev, () => (lastActivity = performance.now()), { capture: true, passive: true });
-/**
- * ⚡ Quick start: three ready-made agents (a builder, a tester, a reviewer) at
- * the first free desks, then the stand-up — say what you want, and they're
- * on it. The fastest way from opening the office to agents at work.
- */
-function quickStart(): void {
-  const free = office.desks.filter((d) => !d.worker && !BAY_DESK_IDS.includes(d.id));
-  const taken = progress.team.map((c) => c.name);
-  const hired: string[] = [];
-  for (const id of ["builder", "tester", "reviewer"]) {
-    const desk = free.shift();
-    const role = ROLES.find((r) => r.id === id);
-    if (!desk || !role) break;
-    const agent = isInstalled(role.agent) ? role.agent : (AGENT_KINDS.find((k) => isInstalled(k)) ?? role.agent);
-    const c = roleCharacter(role, [...taken, ...hired], agent);
-    hired.push(c.name);
+/** The plan going out: each task to whoever's free first. */
+let rollout: Rollout | null = null;
+
+/** ✨ "What do you want done?" (Y): say it, look over the plan, and a team's on it. */
+function openAsk(first = false): void {
+  if (modalOpen() || reviewing()) return;
+  if (guestRole() === "visitor") return void hud.toast("You're visiting: ask the host to let you hand out work");
+  phone.close();
+  player.unlock();
+  openQuickStart({
+    first,
+    name: myName,
+    send: (m) => net.send(m),
+    start: (plan, agent) => {
+      assistant.markToured();
+      startPlan(plan, agent);
+    },
+    tour: () => assistant.startTour(() => openAsk()),
+    leave: () => {
+      if (!first) return;
+      assistant.markToured();
+      hud.toast("👋 Look around! When you're ready, press Y and say what you want done");
+    },
+    projects: () => {
+      openProjects(projectActions());
+      // Back to where you were once that's closed (another folder restarts the office on it).
+      const back = window.setInterval(() => {
+        if (modalOpen()) return;
+        window.clearInterval(back);
+        openAsk(first);
+      }, 300);
+    },
+  });
+}
+
+/** Start a plan: helpers in, the goal set, and its tasks out as each comes free. */
+function startPlan(plan: StandupDraft, agent: AgentKind): void {
+  const { wake, hire: desks } = staffFor(plan.goal.tasks.length, office.desks, progress.goals, office.presentations, BAY_DESK_IDS);
+  for (const deskId of wake) net.send({ t: "wake", deskId });
+  const taken = [...progress.team.map((c) => c.name), ...office.desks.flatMap((d) => d.worker?.identity?.name ?? [])];
+  // All-rounders for the work itself: any step can go to any of them (a reviewer, say, won't edit files).
+  const role = ROLES.find((r) => r.id === (plan.goal.kind === "research" ? "researcher" : "builder"))!;
+  for (const deskId of desks) {
+    const c = roleCharacter(role, taken, agent);
+    taken.push(c.name);
     net.send({ t: "characterSave", character: c });
-    net.send({ t: "hire", deskId: desk.id, agent: c.agent, characterId: c.id });
+    net.send({ t: "hire", deskId, agent: c.agent, characterId: c.id });
   }
-  hud.toast(hired.length ? `⚡ ${hired.join(", ")} are on their way to their desks — now say what you want done` : "No free desks for a quick start");
-  setTimeout(() => openStandupNow(), 1200);
+  rollout = new Rollout(plan.goal.title, new Set(progress.goals.map((g) => g.id)));
+  const { title, why, kind, tasks } = plan.goal;
+  // A session already on keeps its own goal; this one goes alongside it.
+  if (progress.session) net.send({ t: "goalCreate", title, why, tasks, kind });
+  else net.send({ t: "standup", goalId: null, newGoal: { title, why, tasks, kind }, tone: plan.tone, intention: plan.intention, minutes: plan.minutes, summary: plan.summary, eod: plan.eod, dispatch: false });
+  sound.levelUp();
+  confetti(90);
+}
+
+/** Hand out what can go now (after every change in the office or its goals). */
+function rollOut(): void {
+  if (!rollout) return;
+  const before = rollout.goalId;
+  const { moves, done } = rollout.next(progress.goals, office.desks, office.presentations, monitorActions.mayDirect);
+  const goalId = rollout.goalId;
+  if (goalId) for (const m of moves) net.send({ t: "taskAssign", goalId, ...m });
+  // It's in: show it move.
+  if (goalId && !before && !modalOpen()) openPipelineNow(goalId);
+  if (done) rollout = null;
 }
 
 /** A first visit: Arnold offers the tour before the first stand-up. */
@@ -349,6 +414,7 @@ const loopHandlers: LoopHandlers = {
   openLaptop: (app) => laptop.open(app),
   assign: (goalId, taskId, deskId) => openAssignFor(goalId, taskId, deskId),
   openHuddle: (goal) => openHuddle(goal.id, { goal: goalById, desks: () => office.desks, send: (m) => net.send(m) }),
+  openPipeline: (goal) => openPipelineNow(goal.id),
   openDemo: (goal) => openDemo(goal.id, { goal: goalById, send: (m) => net.send(m) }),
   hire: () => {
     escapeModal();
@@ -408,7 +474,7 @@ const goals = new GoalsWindow({
     openFocus(goalId);
   },
 });
-const playerCard = new PlayerCard(hud.leftEl, () => openProfile(me(), progress));
+const playerCard = new PlayerCard(hud.leftEl, () => openProfile(me(), progress, changeLook));
 const sessionPill = new SessionPill(hudRoot, () => net.send({ t: "sessionStop" }));
 let progress: ProgressState = EMPTY_PROGRESS;
 
@@ -515,6 +581,7 @@ net.onMessage = (msg) => {
     case "office":
       office = msg.office;
       applyOffice();
+      rollOut();
       ideaBoard.refreshWorkers();
       break;
     case "ideas":
@@ -567,6 +634,7 @@ net.onMessage = (msg) => {
     case "progress": {
       const startedNow = !progress.session && msg.progress.session;
       progress = msg.progress;
+      rollOut();
       refreshInbox();
       world.setProgress(progress);
       monitorView?.refresh();
@@ -580,10 +648,12 @@ net.onMessage = (msg) => {
       if (welcomeDue) {
         welcomeDue = false;
         standupDue = false;
-        setTimeout(() => assistant.welcome(myName, () => openStandupNow(), office.desks.some((d) => d.worker) || guestRole() === "visitor" ? undefined : () => quickStart()), 600);
+        // Your own office, first time in: straight to what you want done. A guest, or an office already at work, gets Arnold's hello.
+        if (guestRole() || office.desks.some((d) => d.worker)) setTimeout(() => assistant.welcome(myName, () => openStandupNow()), 600);
+        else setTimeout(() => openAsk(true), 300);
       } else if (standupDue) {
         standupDue = false;
-        setTimeout(() => openStandupNow(), 500);
+        setTimeout(() => (office.desks.some((d) => d.worker) || guestRole() ? openStandupNow() : openAsk()), 500);
       }
       break;
     }
@@ -594,10 +664,13 @@ net.onMessage = (msg) => {
       showSessionSummary(msg.summary);
       break;
     case "standupDraft":
-      standupDraftArrived(msg.draft, msg.via);
+      if (!quickDraftArrived(msg.draft, msg.via)) standupDraftArrived(msg.draft, msg.via);
       break;
     case "said":
-      if (msg.from === "agent") world.speak(msg.deskId, msg.text);
+      if (msg.from === "agent") {
+        world.speak(msg.deskId, msg.text);
+        if (talk?.deskId === msg.deskId) talk.answered(msg.text);
+      }
       if (review.isOpen && review.deskId === msg.deskId) review.addLine(msg.from, msg.text);
       if (projector.isOpen && projector.deskId === msg.deskId) projector.addLine(msg.from, msg.text);
       break;
@@ -620,6 +693,9 @@ function refreshGame(): void {
 function doObjective(o: Objective): void {
   if (modalOpen()) return;
   switch (o.action) {
+    case "ask":
+      openAsk();
+      break;
     case "standup":
       openStandupNow();
       break;
@@ -670,6 +746,7 @@ function onAward(a: { who: string; xp: number; reason: string; levelUp?: { level
     sound.gong();
   }
   if (a.reason.startsWith("Shipped") || a.reason.startsWith("Delivered")) {
+    world.launch();
     confetti(260);
     hud.toastHtml(`🚀 <b>${esc(a.who)}</b> shipped it: ${esc(a.reason.replace(/^(Shipped|Delivered): /, ""))}`, "ach", 6500);
   } else if (a.reason.startsWith("Goal complete")) {
@@ -934,6 +1011,40 @@ function openPolicyNow(): void {
   }, guestRole() ? undefined : (m) => net.send(m));
 }
 
+/** The pipeline: the goal end to end (J, the table in Mission control, ☰ More, the Goals window). */
+function openPipelineNow(goalId?: string): void {
+  if (reviewing()) return;
+  phone.close();
+  openPipeline({
+    progress: () => progress,
+    desks: () => office.desks,
+    line: () => office.presentations,
+    mayDirect: monitorActions.mayDirect,
+    send: (m) => net.send(m),
+    assign: (goal, task, desk) => openAssignFor(goal, task, desk),
+    worker: (deskId) => openMonitorNow(deskId),
+    review: (deskId) => {
+      const p = office.presentations.find((x) => x.deskId === deskId);
+      if (!p?.report || p.report.check?.status === "running") return startOfficeHours();
+      later.clear();
+      player.sit(REVIEW_SPOT.x, REVIEW_SPOT.z, 0);
+      world.setSeated(true);
+      openReview(p);
+    },
+    officeHours: () => startOfficeHours(),
+    goals: (id) => openGoals(id),
+    hire: () => loopHandlers.hire?.(),
+    toast: (text) => hud.toast(text),
+  }, goalId);
+}
+hud.addMenuItem({ act: "ask", icon: "✨", label: "Ask for something", key: "Y", title: "Say what you want done: you get a plan to look over, and a team on it", run: () => openAsk() });
+hud.addMenuItem({ act: "pipeline", icon: "🛰", label: "Pipeline", key: "J", title: "The goal end to end: where every task is, what's holding it up, and the button that moves it on (also in Mission control)", run: () => openPipelineNow() });
+
+/** At the planning table in Mission control. */
+function atMissionTable(): boolean {
+  return here === "mission" && Math.hypot(player.position.x - MISSION.table.x, player.position.z - MISSION.table.z) < MISSION.r;
+}
+
 function openRoundup(): void {
   if (modalOpen()) return;
   hud.openRoundup(
@@ -1099,7 +1210,8 @@ function onChat(threads: ChatThread[]): void {
   const fresh = new Map(threads.map((t) => [t.id, t.messages.filter((m) => m.from === "agent").length]));
   if (lastAnswers.size && !teamChat.isOpen) {
     for (const t of threads) {
-      if (t.id === "team") continue;
+      // Said to your face already.
+      if (t.id === "team" || t.id === talk?.deskId) continue;
       const before = lastAnswers.get(t.id) ?? 0;
       const answers = t.messages.filter((m) => m.from === "agent");
       if (answers.length > before) {
@@ -1473,7 +1585,7 @@ function pipTips(): Tip[] {
     }
   }
   if (!progress.goals.some((g) => !g.doneAt && !g.shippedAt) && !s) {
-    tips.push({ id: "no-goal", urgency: 1, text: "There's no goal yet. Every session starts with a stand-up — want to hold one?", action: { label: "☀️ Hold the stand-up", run: () => openStandupNow() } });
+    tips.push({ id: "no-goal", urgency: 1, text: "Nothing on the go. What do you want done?", action: { label: "✨ Tell the team", run: () => openAsk() } });
   }
   // The goal card already shows the next step: Arnold only brings it up if you've been idle a while.
   if (performance.now() - lastActivity > 90_000) {
@@ -2085,6 +2197,10 @@ function interactFun(): boolean {
     openStandupNow();
     return true;
   }
+  if (atMissionTable()) {
+    openPipelineNow();
+    return true;
+  }
   const board = world.ideaBoardAt(x, z);
   if (board) {
     openIdeas(board.id);
@@ -2116,6 +2232,7 @@ function promptTarget(): { x: number; y: number; z: number } | null {
   if (atElevator()) return { x: ELEVATOR.x, y: 2.9, z: FLOOR.minZ + ELEVATOR.depth + 0.1 };
   // Low, over the circle: up at eye height it would sit on the big screen's text.
   if (here === "standup" && inStandupCircle()) return { x: STANDUP.circle.x, y: 1.15, z: STANDUP.circle.z + 1.6 };
+  if (atMissionTable()) return { x: MISSION.table.x, y: 2.1, z: MISSION.table.z };
   const board = world.ideaBoardAt(x, z);
   if (board) return board.key;
   if (world.inMyOffice(x, z) && world.nearReviewDesk(x, z)) return { x: REVIEW_SPOT.x, y: 1.7, z: REVIEW_SPOT.z + 0.9 };
@@ -2172,11 +2289,92 @@ function hintFun(): string | null {
       ? `<span class="title">☀️ Stand-up</span> <span class="key">E</span> See today's plan`
       : `<span class="title">☀️ Stand-up</span> <span class="key">E</span> Start the day: goal, tone, intention`;
   }
+  if (atMissionTable()) return `<span class="title">🛰 Mission control</span> <span class="key">E</span> The pipeline: every task, and what's holding it up`;
   if (world.ideaBoardAt(x, z)) {
     const open = ideas.filter((i) => i.status === "open").length;
     return `<span class="title">💡 Idea board</span> <span class="key">E</span> Sketch an idea · hand it to a worker${open ? ` · ${open} pinned` : ""}`;
   }
   return null;
+}
+
+// --- talking with a worker -------------------------------------------------------------------
+
+/** How near you have to be to start talking, and how far you can wander before it's over. */
+const TALK_RADIUS = 2.8;
+const TALK_LEAVE = 4.5;
+const talkCard = new TalkCard({ say: (t) => talk?.say(t), press: () => talk?.press(), end: () => talk?.end() });
+
+/** The worker X would talk to: awake, and right by you. */
+function talkable(): Desk | null {
+  if (guestRole() === "visitor") return null;
+  const id = world.workerNear(player.position.x, player.position.z, TALK_RADIUS);
+  const desk = id ? deskById(id) : null;
+  return desk?.worker && desk.worker.status !== "asleep" ? desk : null;
+}
+
+/** X: talk with the worker you're at — or, talking already, interrupt it, finish your turn or start one. */
+function talkKey(): void {
+  if (talk) return talk.press();
+  const desk = talkable();
+  const w = desk?.worker;
+  if (!desk || !w) {
+    if (guestRole() === "visitor") hud.toast("You're visiting: only the team can talk to the workers", "note");
+    else if ((world.nearestDesk(player.position.x, player.position.z)?.dist ?? 99) <= INTERACT_RADIUS) hud.toast("This one's off the clock: press E to put it to work, then you can talk", "note");
+    return;
+  }
+  const deskId = desk.id;
+  const name = w.identity?.name ?? AGENT_LABELS[w.agent];
+  const agent = w.agent;
+  const voice = w.identity?.voice ?? "";
+  const seed = w.identity?.characterId ?? deskId;
+  // The first conversation brings the natural voices down (once); until they're here the computer's own speaks.
+  const st = naturalState();
+  if (naturalOn() && st && st.status !== "failed") {
+    if (st.status === "absent" && !guestRole()) hud.toast(`⬇ Getting natural voices for your workers (${sizeLabel(st.bytes)}, once). They'll use this computer's voice until then.`);
+    prepareNatural();
+  }
+  // Loaded while you're still talking, so your first words aren't kept waiting.
+  if (whisperState()?.status === "ready") prepareWhisper();
+  stopSpeaking();
+  talk = new Dialogue(deskId, name, {
+    listen: listenForTurn,
+    speak: (text, done) => speak(text, agent, done, voice, seed),
+    hush: stopSpeaking,
+    send: (text) => net.send({ t: "chatSend", to: deskId, text, aloud: true }),
+    changed: () => drawTalk(),
+    ended: () => {
+      talk = null;
+      world.talkingTo = null;
+      talkCard.hide();
+      sound.close();
+    },
+  });
+  world.talkingTo = deskId;
+  const face = world.faceSpot(deskId);
+  if (face) player.lookToward(face.x, face.y, face.z);
+  sound.open();
+  talk.start();
+}
+
+/** What the worker's busy with, while you wait for its answer. */
+function talkDoing(d: Dialogue): string {
+  const w = deskById(d.deskId)?.worker;
+  if (w?.status === "waiting") return "It's asking for something in its terminal first (E opens it)";
+  return w?.doing ?? "";
+}
+
+function drawTalk(): void {
+  if (talk && !talk.over) talkCard.show(talk, talkDoing(talk));
+}
+
+/** Every frame: a conversation ends when you walk away, a window opens, or the worker's gone. */
+function watchTalk(): void {
+  if (!talk) return;
+  const at = world.workerAt(talk.deskId);
+  const w = deskById(talk.deskId)?.worker;
+  const far = !at || Math.hypot(at.x - player.position.x, at.z - player.position.z) > TALK_LEAVE;
+  if (far || !w || w.status === "asleep" || modalOpen()) return talk.end();
+  if (talk.phase === "waiting") drawTalk();
 }
 
 // --- interacting ---------------------------------------------------------------------------
@@ -2263,15 +2461,18 @@ function getOutOfCar(): void {
 }
 
 function hintFor(): string | null {
-  if (modalOpen()) return null;
+  if (modalOpen() || talk) return null;
   if (player.driving) return `<span class="title">🚗 Driving</span> <span class="key">W</span><span class="key">S</span> gas · brake <span class="key">A</span><span class="key">D</span> steer <span class="key">Space</span> handbrake <span class="key">E</span> get out`;
   if (player.position.y < 0.01 && carNear(world.cars, player.position.x, player.position.z)) return `<span class="title">🚗 A car</span> <span class="key">E</span> Drive it`;
   const free = waitingNear()?.worker;
-  if (free) return `<span class="title">🙋 ${esc(free.identity?.name ?? AGENT_LABELS[free.agent])}</span> <span class="cost">waiting for a task</span> <span class="key">E</span> Give it one`;
+  if (free) return `<span class="title">🙋 ${esc(free.identity?.name ?? AGENT_LABELS[free.agent])}</span> <span class="cost">waiting for a task</span> <span class="key">E</span> Give it one <span class="key">X</span> Talk`;
   const fun = hintFun();
   if (fun) return fun;
   const work = hintWork();
-  if (work) return work;
+  // Someone within reach to talk to, at this desk or standing about.
+  const who = work?.includes("</span> Talk") ? null : talkable()?.worker;
+  const say = who ? `<span class="key">X</span> Talk to ${esc(who.identity?.name ?? AGENT_LABELS[who.agent])}` : "";
+  if (work || say) return [work, say].filter(Boolean).join(" ");
   if (!player.mouseCaptured) return `<span class="title">🎮 Click to play</span> <span class="key">Tab</span> frees the mouse`;
   return null;
 }
@@ -2300,14 +2501,18 @@ function hintWork(): string | null {
       return `<span class="title">💤 ${desk.worker.identity?.name ?? AGENT_LABELS[desk.worker.agent]}</span> <span class="key">E</span> Wake it · or ring the gong to wake everyone`;
     }
     if (desk?.worker) {
-      return `<span class="title">${AGENT_LABELS[desk.worker.agent]}</span> <span class="cost">${desk.worker.activity}</span> <span class="key">E</span> Open terminal`;
+      return `<span class="title">${AGENT_LABELS[desk.worker.agent]}</span> <span class="cost">${desk.worker.activity}</span> <span class="key">E</span> Open terminal${guestRole() === "visitor" ? "" : ` <span class="key">X</span> Talk`}`;
     }
-    if (desk) return `<span class="title">🪑 ${desk.label}</span> <span class="key">E</span> Hire a worker`;
+    if (desk) return `<span class="title">🪑 ${desk.label}</span> <span class="cost">free, off the clock</span> <span class="key">E</span> Put it to work`;
   }
   return null;
 }
 
 window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && talk) {
+    talk.end();
+    return;
+  }
   if (e.key === "Escape" && phone.isOpen && !modalOpen()) {
     phone.close();
     return;
@@ -2349,7 +2554,8 @@ window.addEventListener("keydown", (e) => {
     dockButtons()[Number(n[1]) - 1]?.click();
     return;
   }
-  if (key === "e") interact();
+  if (key === "x") talkKey();
+  else if (key === "e") interact();
   else if (key === "o") startOfficeHours();
   else if (key === "r") openRoundup();
   else if (key === "g") openGoals();
@@ -2369,6 +2575,8 @@ window.addEventListener("keydown", (e) => {
   else if (key === "m") applySettings({ ...settings, minimap: !settings.minimap });
   else if (key === "l") openLaptop();
   else if (key === "k") openMonitorNow();
+  else if (key === "j") openPipelineNow();
+  else if (key === "y") openAsk();
   else if (key === "n") nextNeedsYou();
   else if (key === "i") inbox.toggle();
   else if (key === "p") phone.toggle();
@@ -2427,12 +2635,13 @@ function frame(now: number): void {
   }
   player.update(dt);
   engine(player.driving ? player.driving.v : null);
+  watchTalk();
   world.update(dt, player.velocity);
   onMinigames();
   shotMeter.update(dt);
   activities.update(now);
   world.gameRoom.setDisco(music.playing && music.current.id === "disco", music.pulse());
-  world.hand.update(dt, player.speed, player.yawAngle, player.boosted > 0, settings.headBob);
+  world.hand.update(dt, player.speed, player.yawAngle, player.pitchAngle, player.boosted > 0, settings.headBob);
   const workers = world.workerSpots();
   here = minimap.update({ x: player.position.x, z: player.position.z, facing: player.facing }, workers, world.peerSpots()).id;
   const { x: px, z: pz } = player.position;
@@ -2445,7 +2654,7 @@ function frame(now: number): void {
   }
   hud.setHint(hintFor());
   // In VR an open panel is what you're using: no E key floating over it.
-  world.setPrompt((vr.presenting && vr.panel.open) || reviewing() ? null : promptTarget());
+  world.setPrompt((vr.presenting && vr.panel.open) || reviewing() || talk ? null : promptTarget());
   sessionPill.update(progress);
 
   if (joined && now - lastPresence > PRESENCE_INTERVAL) {
@@ -2485,13 +2694,22 @@ world.loop(frame);
 // Compile every shader behind the loading screen (no hitch the first time a room
 // comes into view), then let the character picker show over the office.
 void world.precompile().finally(() => requestAnimationFrame(() => document.getElementById("loading")?.classList.add("done")));
-void pickCharacter(myName, myLook).then(({ name, look }) => {
+/** Who you are now: remembered, and what everyone sees. */
+function becomeMe(name: string, look: Look): void {
   myName = name;
   myLook = look;
   save("domain.name.v2", name);
   save("domain.look", look);
   world.setMe(name, look);
   refreshGame();
+  net.send({ t: "join", name, look });
+}
+/** From your profile: another name or look. */
+function changeLook(): void {
+  void pickCharacter(myName, myLook, true).then(({ name, look }) => becomeMe(name, look));
+}
+// The first time, say who you are; after that, straight in.
+void (myName ? Promise.resolve({ name: myName, look: myLook }) : pickCharacter(myName, myLook)).then(({ name, look }) => {
   joined = true;
   standupDue = true;
   welcomeDue = !assistant.toured;
@@ -2512,7 +2730,7 @@ void pickCharacter(myName, myLook).then(({ name, look }) => {
   } catch {
     /* no storage: no news */
   }
-  net.send({ t: "join", name, look });
+  becomeMe(name, look);
 });
 
 // A handle for poking at the office from the console (and screenshot scripts) in dev builds.

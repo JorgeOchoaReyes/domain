@@ -56,7 +56,7 @@ export interface ChatActions {
 }
 
 const STATUS: Record<string, string> = { booting: "starting", idle: "free", working: "working", waiting: "needs you", presenting: "presenting", done: "done" };
-const STATUS_COLOR: Record<string, string> = { idle: "#06d6a0", working: "#ffd166", waiting: "#ef476f", presenting: "#9b5de5", booting: "#c9ced8", done: "#c9ced8" };
+const STATUS_COLOR: Record<string, string> = { idle: "#4f8a66", working: "#e3b34c", waiting: "#b23a2e", presenting: "#7d6a9c", booting: "#c4bfb3", done: "#c4bfb3" };
 
 export class TeamChat {
   private modal: Modal | null = null;
@@ -191,7 +191,7 @@ export class TeamChat {
             const unread = th.id === TEAM_THREAD ? 0 : this.unreadIn(th);
             const last = th.messages.at(-1);
             return `<button class="ch-thread ${th.id === this.selected ? "on" : ""}" data-id="${esc(th.id)}">
-              ${w ? `<span class="ch-dot" style="background:${AGENT_COLOR[w.agent]}"><i style="background:${STATUS_COLOR[w.status] ?? "#c9ced8"}"></i></span>` : `<span class="ch-hash">#</span>`}
+              ${w ? `<span class="ch-dot" style="background:${AGENT_COLOR[w.agent]}"><i style="background:${STATUS_COLOR[w.status] ?? "#c4bfb3"}"></i></span>` : `<span class="ch-hash">#</span>`}
               <span class="ch-thread-main"><b>${esc(th.id === TEAM_THREAD ? "team" : th.id === PEOPLE_THREAD ? "people" : th.title)}</b><small>${last ? esc(`${last.from === "you" && (th.id !== PEOPLE_THREAD || last.who === this.actions.me()) ? "You: " : th.id === PEOPLE_THREAD ? `${last.who}: ` : ""}${last.text}`.slice(0, 48)) : w ? esc(STATUS[w.status] ?? w.status) : th.id === PEOPLE_THREAD ? "The people here — workers don't see it" : "Message everyone"}</small></span>
               ${unread ? `<span class="ch-badge">${unread}</span>` : ""}
             </button>`;
@@ -290,7 +290,7 @@ export class TeamChat {
     const p = this.peeks.get(this.selected);
     const w = this.desk(this.selected)?.worker;
     el.innerHTML = p
-      ? `<div class="ch-now-status"><span class="ch-pill" style="background:${STATUS_COLOR[p.status] ?? "#c9ced8"}">${esc(STATUS[p.status] ?? p.status)}</span> ${esc(p.activity)}</div>
+      ? `<div class="ch-now-status"><span class="ch-pill" style="background:${STATUS_COLOR[p.status] ?? "#c4bfb3"}">${esc(STATUS[p.status] ?? p.status)}</span> ${esc(p.activity)}</div>
          <pre>${p.lines.map(esc).join("\n") || "(nothing on its screen yet)"}</pre>`
       : `<div class="ch-now-status">${esc(w?.activity ?? "")}</div><pre>…</pre>`;
     if (w) el.insertAdjacentHTML("afterbegin", `<div class="ch-tools">${w.doing && w.status === "working" ? `<b>${esc(doingLabel(w.doing))}</b> · ` : ""}🧰 ${w.mcp?.length ? `MCP tools: ${esc(w.mcp.join(", "))}` : "No MCP tools — add some in Office → MCP tools"}${w.skills?.length ? ` · <span title="${esc(w.skills.join(", "))}">🎓 ${w.skills.length} skills</span>` : ""}</div>`);

@@ -1,3 +1,4 @@
+import { FONT } from "../scene/toon.js";
 import type { Deck, DeckSlide, Goal } from "../../shared/progress.js";
 import { esc, openModal, type Modal } from "./modal.js";
 import "../styles/loop.css";
@@ -9,12 +10,12 @@ import "../styles/loop.css";
  * the screens in the 3D office.
  */
 
-const INK = "#2b2d42";
-const PAPER = "#fffaf3";
+const INK = "#26241f";
+const PAPER = "#fbf8f1";
 const MUTED = "#7a6f65";
-const F = 'Nunito, ui-rounded, "Segoe UI", system-ui, sans-serif';
+const F = FONT;
 /** A color per slide, cycled, for the band across the top. */
-const BANDS = ["#ff8a5b", "#5bc0eb", "#06d6a0", "#9b5de5", "#ffd166", "#ef476f"];
+const BANDS = ["#b8502f", "#5b8fa8", "#4f8a66", "#7d6a9c", "#e3b34c", "#b23a2e"];
 
 // ---------------------------------------------------------------------------
 // Painting a slide onto a canvas (3D screens)
@@ -329,7 +330,7 @@ export async function exportPptx(title: string, subtitle: string, slides: DeckSl
     pptx.layout = "LAYOUT_WIDE"; // 13.33 x 7.5 in
     pptx.title = title;
     pptx.company = "domain";
-    const font = "Nunito";
+    const font = "Calibri";
     slides.forEach((s, i) => {
       const band = hex(BANDS[i % BANDS.length]);
       const slide = pptx.addSlide();

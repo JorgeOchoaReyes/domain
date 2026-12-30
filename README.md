@@ -4,7 +4,7 @@
 
 ![The work floor: workers at their desks, the quest tracker, the session timer and the minimap](docs/screenshots/work-floor.jpg)
 
-Walk around a cartoon office, sit a worker at a desk — Claude Code, Codex,
+Walk around a 3D office, sit a worker at a desk — Claude Code, Codex,
 OpenCode or Gemini CLI, on the model you choose, local ones included — and hand
 it a task. Each worker runs in a real terminal on your machine, on its own git
 branch, and its live screen glows on the laptop in front of it. When you want
@@ -31,12 +31,28 @@ it to a worker. Got a headset? Step in with **VR**.
   [Gemini CLI](https://github.com/google-gemini/gemini-cli) (`gemini`). Don't
   have one? The office installs it for you: the hire card shows **⬇ Install**
   next to any that's missing (it runs `npm install -g …`, with the output in
-  Logs), and Arnold offers Claude Code on your first visit. Sign in to it the way
+  Logs), and your first visit offers Claude Code. Sign in to it the way
   you normally would the first time it runs. No agents at all? Try
-  [simulate mode](#try-it-without-any-agents).
+  [the demo](#try-it-without-any-agents).
 - Optional: [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai)
   for [local models](#agents-and-models).
 - Windows, macOS or Linux.
+
+### The easy way
+
+Install [Node.js](https://nodejs.org), get this folder (clone it, or download it
+as a ZIP and unzip), then:
+
+- **Windows:** double-click **Start domain**.
+- **macOS:** double-click **start.command**. **Linux:** run `./start.command`.
+- **Or in a terminal, anywhere:** `npm start`
+
+The first time it gets its libraries and builds itself; after that it opens in
+seconds, in your browser. It only rebuilds when something changed, and picks a
+free port by itself. Your workers work in the project you last picked, or in
+`domain-workspace` in your home folder to begin with; `npm start -- path/to/project`
+opens another, and so does **Change** in the office. Close its window (or press
+Ctrl+C) to stop.
 
 ### Install the app
 
@@ -71,23 +87,33 @@ project, **File → Open project folder… (Ctrl+O)**.
 
 ### Your first five minutes
 
-1. **Pick your character** and walk in. **Arnold**, your assistant, says hi and
-   offers a two-minute **guided tour** of the office — take it.
-2. **Hold the stand-up**: set today's goal (or start from a template), pick a
-   **tone** for the session, say what would make it a win, choose a length,
-   **Start the day**.
-3. **Click the view** to play (the mouse hides and steers; **Tab** frees it).
-   Press **T → Work floor**, walk to a desk with a green **+** and press **E**
-   to **hire** a worker — pick the agent and its model.
-4. Open **Goals** (**G**): no tasks yet? **Plan with a worker** and its checklist
+![The first visit: what do you want done, with the setup checked underneath](docs/screenshots/quickstart.jpg)
+
+1. **Pick your character** and walk in. (Next time you go straight in; change it
+   from your player card.)
+2. **Say what you want done**, in your own words — type it, press 🎤, or click an
+   idea. Underneath, the setup is checked for you: whether there's an AI helper
+   on this computer (**⬇ Install Claude Code** if not) and which folder it works
+   in (**Change**).
+3. **Look over the plan**: a few steps, to edit, drop or add to. Then
+   **🚀 Start**. Up to three helpers come in, each step goes to whoever's free,
+   and the **pipeline** opens so you can watch it move.
+
+That's all it takes; **Y** asks for something again any time. To do it by hand,
+or go further:
+
+1. Press **T → Work floor**, walk to a desk with a green **+** and press **E**
+   to **hire** a worker — pick the agent and its model. (**Click the view** to
+   play: the mouse hides and steers; **Tab** frees it.)
+2. Open **Goals** (**G**): no tasks yet? **Plan with a worker** and its checklist
    appears on its own. Hand out a task — the **assignment card** sets the model,
    a time budget, plan-first and what "done" means.
-5. Watch it work on its laptop, or on yours (**L**) — or go play in the
+3. Watch it work on its laptop, or on yours (**L**) — or go play in the
    **game room** (**T**); **🔔 Needs you** in the dock counts whatever is
    waiting on you, and an urgent one gets a shout.
-6. **Round up** (**R**) and hold **office hours** (**O**): each worker presents,
+4. **Round up** (**R**) and hold **office hours** (**O**): each worker presents,
    you approve it (it merges into your branch) or send back changes.
-7. When every task is done, **Ship it**.
+5. When every task is done, **Ship it**.
 
 The **goal card** under your player card always shows the goal, how far
 along it is, where it is in the loop and the one next step — click it to do
@@ -104,7 +130,7 @@ off as you go, with a button on every step that does it for you.
 
 The dock across the top keeps five buttons — **🔔 Needs you** (`I`),
 **🎯 Goals** (`G`), **📺 Monitor** (`K`), **💻 Laptop** (`L`) and
-**📱 Phone** (`P`) — and **☰ More** for the rest: Stand-up (`U`), Focus
+**📱 Phone** (`P`) — and **☰ More** for the rest: Ask for something (`Y`), the Pipeline (`J`), Stand-up (`U`), Focus
 session (`F`), Round up (`R`), Office hours (`O`), Fast travel (`T`), Team
 chat (`C`), the **🏢 Office** menu, 🥽 VR when there's a headset, Settings
 (`Esc`) and Controls (`H`). Every key works wherever its button lives; a dot
@@ -136,15 +162,6 @@ The look is one design system: the colours, radii, spacing, lines, shadows
 and fonts are CSS variables (`src/client/styles/main.css`), shared by the
 windows, the monitor, the laptop's apps, the phone and the inbox, with one
 style for buttons and segmented choices.
-
-### The fastest start: ⚡ Quick start
-
-On your first visit, with nobody hired yet, Arnold offers **⚡ Quick start**:
-three ready-made agents (a builder, a tester and a PR reviewer) sit down at
-the first free desks and the stand-up opens. Press 🎤 and say what you want
-done today — Claude outlines the plan, picks who does what (and says why),
-and **Start the day** hands it out. From opening the office to agents at work
-in two clicks and a sentence.
 
 ### Your own command line: `nou`
 
@@ -182,7 +199,7 @@ nou mcp add context7          # give every new hire one your CLIs load (secrets 
 
 ```bash
 npm test             # unit tests
-npm run e2e:ui       # the whole office in Chrome, simulated agents (47 checks)
+npm run e2e:ui       # the whole office in Chrome, simulated agents (75 checks)
 E2E_VOICE=1 npm run e2e:ui   # …and the stand-up 🎤 for real: Chrome's fake microphone plays a
                      # spoken WAV, Whisper writes it in the box (Windows speaks the WAV;
                      # elsewhere E2E_VOICE=file.wav). The first run downloads the model.
@@ -217,7 +234,7 @@ helper, and it's never written to disk or the logs.
 ### Try it without any agents
 
 ```bash
-DOMAIN_SIMULATE=1 npm run dev        # http://localhost:5173 — scripted workers that plan, present and talk back
+npm run demo      # scripted workers that plan, present and talk back; nothing real changes
 ```
 
 ### Other ways to run it
@@ -225,11 +242,11 @@ DOMAIN_SIMULATE=1 npm run dev        # http://localhost:5173 — scripted worker
 ```bash
 npm run dev           # browser, hot reload: server on :8787, client on http://localhost:5173
 npm run electron:dev  # desktop app with hot reload
-npm run build && npm start   # production server: http://localhost:8787
+npm start             # builds if needed, then opens it: http://localhost:8787 (-- --no-open to not open the browser)
 ```
 
-In the browser (or `npm run dev`), workers use the folder the server starts in,
-or `DOMAIN_CWD=/path/to/project`.
+With `npm run dev`, workers use the folder the server starts in. `DOMAIN_CWD=/path/to/project`
+sets it there and for `npm start`.
 
 ## A look around
 
@@ -250,7 +267,7 @@ or `DOMAIN_CWD=/path/to/project`.
 | :-: | :-: |
 | ![The stand-up that opens every session](docs/screenshots/standup.jpg) **Stand-up** — goal, tone, intention, length | ![Handing out a task](docs/screenshots/assign-card.jpg) **Assignment card** — who, model, time budget, plan first, done means |
 | ![A worker presenting in office hours](docs/screenshots/review.jpg) **Office hours** — checked by your tests, read aloud, approve or send back | ![Your laptop](docs/screenshots/laptop.jpg) **Your laptop** — browser, workers' terminals, the loop, decks, deploys |
-| ![The game room](docs/screenshots/game-room.jpg) **Game room** — arcades, hoops, ping-pong, live work monitors | ![First person](docs/screenshots/first-person.jpg) **First person** — with your hand (and a coffee) |
+| ![The game room](docs/screenshots/game-room.jpg) **Game room** — arcades, hoops, ping-pong, live work monitors | ![First person](docs/screenshots/first-person.jpg) **First person** — your hand comes up when you use something (or have a coffee) |
 | ![The campus outside](docs/screenshots/outside.jpg) **Outside** — plaza, fountain, pitch, street; real-time day and night | ![Team policy](docs/screenshots/team-policy.jpg) **Team policy** — models, leash, time budgets, branches and checks |
 | ![The idea board](docs/screenshots/idea-board.jpg) **Idea board** — sketch it, then hand it to a worker or make it a goal | ![Drawing on a whiteboard in VR](docs/screenshots/vr-drawing.jpg) **VR** — draw on the whiteboards with your controller |
 
@@ -319,8 +336,9 @@ small tasks from autopilot.
 
 ## The office
 
-- **Desk pods** on the west side. A green **+** marks a free desk: press **E**
-  there to hire. Each worker's card says what it's doing, its task's clock and
+- **Desk pods** on the west side. Every desk is a cubicle
+  with someone in it. A **+** over their head means they're off the clock (no
+  agent runs, so it costs nothing): press **E** to put one to work. Each worker's card says what it's doing, its task's clock and
   model, and its antenna light shows its status (yellow working, red needs you,
   purple presenting).
 - **Boards** along the north wall: **Workers**, **Up next** (the line for your
@@ -329,6 +347,16 @@ small tasks from autopilot.
 - **⭐ Your office**, the glass room in the south-east corner: a presentation
   screen, a podium, your desk and the review board. The line forms outside its
   door.
+
+Two doors in the west wall lead to the **west wing**:
+
+- **🛰 Mission control**: the **pipeline** fills the north wall — the goal's
+  tasks in lanes from to do to done, live, with what's holding it up along the
+  bottom. The table in the middle (**E**) opens the same thing with buttons
+  (see [The pipeline](#-the-pipeline)). The rocket's fuel is how far along the
+  goal is, and it flies when you ship.
+- **🌿 The atrium**: a glass room with a tree, a pond and two café tables to
+  open your laptop at, the campus all round it. Workers wander in on a break.
 
 Through the doors in the south wall, a **hallway** leads to the rest of the
 building:
@@ -429,6 +457,23 @@ through one loop, and there's always exactly one obvious next step.
 Manual overrides are always there — tick a task, re-plan, mark shipped — so
 nothing gets stuck. Each goal's files live in `.domain/goals/<id>/`
 (`plan.md`, `deck.md`, `shipped.md`, `deploy.log`, `huddle.md`, `demo.png`).
+
+### 🛰 The pipeline
+
+**J** (or the table in Mission control, **☰ More**, or a goal's own **🛰
+Pipeline** button) shows a goal end to end on one screen: every task in the
+lane it's really in — **To do → Building → Checking → Your review → Done** —
+who's on it, for how long, and what they're doing now.
+
+- The line across the top says **what's holding it up**, and its button deals
+  with it: answer a stopped worker, review what's finished, wake a sleeper,
+  hand out what's waiting, hire, plan or ship. What costs most comes first: a
+  worker stuck on a question before finished work, before idle hands.
+- **👉 Hand out** gives every waiting task to a free worker in one click, on
+  your team's defaults. A task saved for someone waits for them, a goal's own
+  group goes first, and workers busy on another goal are left alone.
+- Each card has the one thing that moves it on. A task whose worker left says
+  so, and can be handed to someone new.
 
 ### 🤝 The team huddle, and 🎬 the demo
 
@@ -630,10 +675,35 @@ computer the office runs on.
   multilingual `onnx-community/whisper-base`, with `DOMAIN_WHISPER_LANG=es`
   to fix its language).
 
+### 💬 Talking with a worker (X)
+
+Walk up to a worker and press **X**. It gets up from its desk, turns to you and
+listens: say what you want, stop, and it answers out loud in its own voice,
+then listens again. What you say goes to **that** worker, as a message in its
+terminal, and its answer comes back the same way, so it knows its own work.
+
+- The card at the bottom shows whose turn it is and what was said. The
+  microphone is open only on your turn: never while the worker thinks or talks.
+- **X** interrupts it, ends your turn early, or turns the microphone off and on.
+  **Esc**, walking away or “okay, bye” ends the conversation.
+- No microphone? Type on the card instead; it still answers out loud.
+- An agent in the middle of something answers when it gets to your message.
+  You can walk off: the answer lands in its chat thread too.
+- You and teammates can talk with workers; visitors can't.
+
 ### 🗣 Voices
 
-Workers read their presentations aloud in your computer's voices — or, with an
-**ElevenLabs** API key, in lifelike ElevenLabs voices. **Office → 🗣 Voices**:
+Workers speak in **natural voices made on your computer** (AI-generated speech:
+[Supertonic 2](https://huggingface.co/Supertone/supertonic-2), run by the same
+engine as Whisper). Free, private and offline after one download (≈262 MB, into
+`~/.domain/models`), which starts the first time you talk with a worker, or
+from **Settings → Voice → Download now**. There are ten voices: each worker
+keeps one of its own, or pick one for a character in **Your team**. Until
+they're downloaded, or if they can't run, your computer's voices speak instead.
+The voices speak English. The model has its own license (OpenRAIL-M: free to
+use, commercially too, with rules against harmful uses).
+
+Or, with an **ElevenLabs** API key, in lifelike ElevenLabs voices. **Office → 🗣 Voices**:
 paste the key, hear each voice, and choose whether workers without a voice of
 their own use ElevenLabs; give a character its own in **Your team**. The key
 stays on your computer (`~/.domain/elevenlabs.json`, or `ELEVENLABS_API_KEY`)
@@ -707,10 +777,10 @@ back**, same agent, model, permissions and character.
 
 ### ☕ Waiting, and breaks
 
-A worker with nothing to do walks to the **stand-up room** and waits round the
-circle for a task (its card says so) — press **E** by it to hand it one. Now
-and then it takes a short break round the lounge or at the game room's pool
-table (where it shoots while nobody else is playing), and it walks back to its
+A worker with nothing to do stays in its cubicle. Go to the **stand-up room**
+and the free ones come over and wait round the circle for a task (their cards
+say so) — press **E** by one to hand it over. Now and then it takes a short break round the lounge, in the atrium or at the game
+room's pool table (where it shoots while nobody else is playing), and it walks back to its
 desk the moment there's work. It's only them walking about: no agent is doing
 anything, so it costs nothing.
 
@@ -992,9 +1062,8 @@ your name.
    for its next task), **Send changes**, or **Later**. Approving a plan — or a
    decision a worker was blocked on — lets it carry on.
 
-Voice uses the browser's free Web Speech API — no keys, no costs. Dictation
-needs Chrome or Edge (in the desktop app it depends on the speech service being
-reachable — if it isn't, open http://127.0.0.1:8787 in Chrome, or type).
+Listening and speaking both run on your computer, with no keys and no costs
+(see [Voices](#-voices) and the 🎤 above).
 
 ## Team chat (C)
 
@@ -1163,7 +1232,8 @@ Environment variables:
 | `DOMAIN_PROJECTS_DIR` | Where GitHub clones go (default `Documents/domain/projects`). |
 | `DOMAIN_PREFS` | Where recent projects are kept (default `~/.domain/prefs.json`). |
 | `DOMAIN_WHISPER_MODEL`, `DOMAIN_WHISPER_DTYPE`, `DOMAIN_WHISPER_LANG` | The 🎤's speech-to-text model (default `onnx-community/whisper-base.en`, `q8`), and a multilingual one's language. |
-| `DOMAIN_MODELS` | Where the voice model is kept (default `~/.domain/models`). |
+| `DOMAIN_SPEECH_MODEL`, `DOMAIN_SPEECH_STEPS` | The workers' voices (default `onnx-community/Supertonic-TTS-2-ONNX`), and how much work goes into each sentence (default 5; more sounds a little better and takes longer). |
+| `DOMAIN_MODELS` | Where the voice models are kept (default `~/.domain/models`). |
 | `DOMAIN_GITHUB_API` | The GitHub API base (for GitHub Enterprise). |
 | `OLLAMA_HOST`, `LMSTUDIO_URL` | Where to look for local models. |
 | `PORT`, `HOST` | Server port (`8787`) and bind address (`127.0.0.1`). |
@@ -1184,6 +1254,7 @@ Environment variables:
 | Scroll        | Zoom — all the way in for first person, out again for third |
 | `V`           | Switch first / third person (also in Settings) |
 | `B`           | Skateboard on / off — twice as fast, and you glide |
+| `X`           | Talk out loud with the worker you're next to · again: interrupt, or finish your turn |
 | `C`           | Team chat |
 | `I`           | 🔔 Needs you: everything waiting on you, each with its button — and Recent, the routine news |
 | `N`           | The next question or review, opened big in the Agent monitor |
@@ -1192,6 +1263,8 @@ Environment variables:
 | Driving       | `E` by a car gets in · `W`/`S` gas and brake (or reverse) · `A`/`D` steer · `Space` handbrake · `E` gets out |
 | `E`           | Use whatever the floating **E** marks: hire, a waiting worker (give it a task), a car, terminal, office hours, the idea boards, the jukeboxes, coffee, arcades, the pool table, hoops, the ball, the elevator, your laptop where you left it, darts, the piano, the vending machine, treadmills, the breathing mats, the bookshelf, the telescope, fishing, the garden, the campfire, the microwave, the radio, the lamp, the teddy, the cat, paper toss, the office vending machine, air hockey, pinball, the donuts, Biscuit the dog |
 | `T`           | Fast travel |
+| `Y`           | Ask for something: say it, look over the plan, and a team's on it |
+| `J`           | The pipeline: where every task is |
 | `U`           | Stand-up |
 | `G`           | Goals |
 | `L`           | Your laptop — near a seat, sit down and work there |
@@ -1248,7 +1321,7 @@ src/
     doing.ts             what an agent is doing, in a word or three, from its screen
   client/
     main.ts              glue: networking, interaction, the game loop
-    scene/               world, player, office, rooms, game room, floor 2, the grounds out back, minigames, hand, characters, boards
+    scene/               world, player, office, furniture, rooms, west wing, sky, game room, floor 2, the grounds out back, minigames, hand, characters, boards
     ui/                  HUD, stand-up, goals, assignment card, team policy, review, laptop,
                          decks, arcade, fast travel, minimap, goal card, settings, Arnold,
                          projects, team, MCP, invite/join, logs, icons, idea board, sketchpad,
@@ -1265,10 +1338,9 @@ docs/screenshots/        the pictures in this README
 Next up, after v1.0:
 
 - **Smoother still, the rest.** First looks no longer hitch, and static
-  furniture is drawn merged (about 40% fewer draw calls in the scene, its
-  outlines and its shadows). Still to do: the outline pass is a second draw
-  of everything on screen (now ~0.7× the scene's calls), and the people,
-  the Kenney models and the props you can use aren't merged. Measure with
+  furniture is drawn merged (about 40% fewer draw calls in the scene and its
+  shadows). Still to do: the people, the studio and Kenney models and the
+  props you can use aren't merged. Measure with
   `scripts/perf/`.
 - **macOS and Linux**, tested end to end (the builds exist; they haven't been
   run on real machines yet).

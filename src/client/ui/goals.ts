@@ -38,9 +38,9 @@ export interface GoalActions {
 
 const STATUS: Record<TaskStatus, [string, string]> = {
   todo: ["To do", "#e9ecef"],
-  doing: ["⌨️ In progress", "#ffd166"],
+  doing: ["⌨️ In progress", "#e3b34c"],
   review: ["🎤 In review", "#e0c3fc"],
-  done: ["✅ Done", "#06d6a0"],
+  done: ["✅ Done", "#4f8a66"],
 };
 
 const TEMPLATES: { icon: string; title: string; why: string; tasks: string[]; kind?: GoalKind }[] = [

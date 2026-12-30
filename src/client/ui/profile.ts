@@ -38,10 +38,10 @@ export class PlayerCard {
   }
 }
 
-export function openProfile(me: PlayerStats, progress: ProgressState): void {
+export function openProfile(me: PlayerStats, progress: ProgressState, onLook?: () => void): void {
   const lv = levelFor(me.xp);
   const board = [...progress.players].sort((a, b) => b.xp - a.xp).slice(0, 8);
-  openModal({
+  const modal = openModal({
     title: me.name,
     icon: "🏅",
     className: "profile-modal",
@@ -84,6 +84,11 @@ export function openProfile(me: PlayerStats, progress: ProgressState): void {
           }
         </ol>
       </div>`,
+    ...(onLook ? { footer: `<button class="btn look">🎨 Change my name or look</button>` } : {}),
+  });
+  modal.footer?.querySelector(".look")?.addEventListener("click", () => {
+    modal.close();
+    onLook?.();
   });
 }
 

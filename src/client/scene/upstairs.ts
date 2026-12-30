@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { UP, UP_ELEVATOR, UP_HEIGHT, UP_SPLITS_X, UP_SPLIT_GAP, UPSTAIRS, WALL_T, type Box3D } from "../../shared/layout.js";
-import { PALETTE, chair, pendantAt, plant, type Collider } from "./office.js";
+import type { Collider } from "./office.js";
+import { PALETTE, armchair, chair, pendantAt, plant, sofa } from "./furniture.js";
+import { flat, rug, studio, surface, type Surface } from "./studio.js";
 import { INK, box, mesh, noOutline, roundedBox, textPlane, toon } from "./toon.js";
 
 /**
@@ -33,16 +35,15 @@ export function buildUpstairs(): Upstairs {
   const U = UPSTAIRS;
 
   // --- floors, ceiling ---------------------------------------------------------------
-  const floorPlane = (minX: number, maxX: number, color: string) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(maxX - minX, U.maxZ - U.minZ), toon(color));
-    m.rotation.x = -Math.PI / 2;
-    m.position.set((minX + maxX) / 2, 0.002, (U.minZ + U.maxZ) / 2);
+  const floorPlane = (minX: number, maxX: number, kind: Surface, size: number) => {
+    const m = new THREE.Mesh(flat(minX, U.minZ, maxX, U.maxZ), surface(kind, size));
+    m.position.y = 0.002;
     m.receiveShadow = true;
     add(m);
   };
-  floorPlane(U.minX, UP_SPLITS_X[0], "#b98257");
-  floorPlane(UP_SPLITS_X[0], UP_SPLITS_X[1], "#e8d5c0");
-  floorPlane(UP_SPLITS_X[1], U.maxX, "#7d8aa3");
+  floorPlane(U.minX, UP_SPLITS_X[0], "herringbone_parquet", 2.6);
+  floorPlane(UP_SPLITS_X[0], UP_SPLITS_X[1], "laminate_floor_02", 2.4);
+  floorPlane(UP_SPLITS_X[1], U.maxX, "smooth_concrete_floor", 3);
   const ceil = new THREE.Mesh(new THREE.PlaneGeometry(U.maxX - U.minX, U.maxZ - U.minZ), new THREE.MeshBasicMaterial({ color: PALETTE.ceiling }));
   ceil.rotation.x = Math.PI / 2;
   ceil.position.set((U.minX + U.maxX) / 2, H, (U.minZ + U.maxZ) / 2);
@@ -123,16 +124,8 @@ export function buildUpstairs(): Upstairs {
   // --- the library ---------------------------------------------------------------------
   add(bookcase(U.maxZ - U.minZ - 4, 2.8, U.minX + 0.3, 0, Math.PI / 2));
   solid(U.minX + 0.3, 0, 0.3, (U.maxZ - U.minZ - 4) / 2);
-  const rug = new THREE.Mesh(new THREE.CircleGeometry(1, 40), toon("#7a4e8c"));
-  rug.rotation.x = -Math.PI / 2;
-  rug.scale.set(4, 9, 1);
-  rug.position.set(68, 0.012, 0);
-  add(rug);
+  add(rug(68, 0, 4, 9, "#6d4a4f"));
   UP.armchairs.forEach((c, i) => {
-    const a = armchair(i ? "#2a9d8f" : "#e76f51");
-    a.position.set(c.x, 0, c.z);
-    a.rotation.y = c.rotY;
-    add(a);
     const t = UP.readingTables[i];
     add(mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.05, 20), toon(PALETTE.woodDark), t.x, 0.6, t.z));
     add(mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.58, 8), toon(INK), t.x, 0.3, t.z));
@@ -153,26 +146,28 @@ export function buildUpstairs(): Upstairs {
   }
 
   // --- the lounge ------------------------------------------------------------------------
-  const lrug = new THREE.Mesh(new THREE.CircleGeometry(1, 40), toon("#ffd6e0"));
-  lrug.rotation.x = -Math.PI / 2;
-  lrug.scale.set(4.4, 3, 1);
-  lrug.position.set(UP.coffeeTable.x, 0.012, UP.coffeeTable.z + 0.6);
-  add(lrug);
-  const so = sofa("#ef476f");
-  so.position.set(UP.sofa.x, 0, UP.sofa.z);
-  so.rotation.y = UP.sofa.rotY;
-  add(so);
+  add(rug(UP.coffeeTable.x, UP.coffeeTable.z + 0.6, 4.4, 3, "#c2b39d"));
+  // The seats, and the low table.
+  UP.armchairs.forEach((c, i) => {
+    const seat = armchair(i % 2);
+    seat.position.set(c.x, 0, c.z);
+    seat.rotation.y = c.rotY;
+    add(seat);
+  });
+  const couch = sofa(3.4);
+  couch.position.set(UP.sofa.x, 0, UP.sofa.z);
+  couch.rotation.y = UP.sofa.rotY;
+  add(couch);
+  add(studio("modern_coffee_table_01", { x: UP.coffeeTable.x, z: UP.coffeeTable.z, rotY: Math.PI / 2, scale: [1.15, 1.08, 1.2] }));
   solid(UP.sofa.x, UP.sofa.z + 0.1, 1.6, 0.45);
-  add(mesh(roundedBox(1.6, 0.08, 0.8, 0.04), toon(PALETTE.wood), UP.coffeeTable.x, 0.42, UP.coffeeTable.z));
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(mesh(box(0.06, 0.4, 0.06), toon(INK), UP.coffeeTable.x + sx * 0.7, 0.2, UP.coffeeTable.z + sz * 0.32, false));
   solid(UP.coffeeTable.x, UP.coffeeTable.z, 0.8, 0.4);
   for (const [dx, color] of [
-    [-2.2, "#ffd166"],
-    [2.2, "#06d6a0"],
+    [-2.2, "#7b5a45"],
+    [2.2, "#4b5b53"],
   ] as const) {
     const ch = chair(color);
     ch.position.set(UP.coffeeTable.x + dx, 0, UP.coffeeTable.z - 0.1);
-    ch.rotation.y = dx < 0 ? Math.PI / 2 : -Math.PI / 2;
+    ch.rotation.y = dx < 0 ? -Math.PI / 2 : Math.PI / 2; // toward the table
     add(ch);
   }
   // The piano, its back to the window.
@@ -234,7 +229,7 @@ export function buildUpstairs(): Upstairs {
 // Props
 // ---------------------------------------------------------------------------
 
-const BOOK_COLORS = ["#ef476f", "#ffd166", "#06d6a0", "#118ab2", "#8338ec", "#f78c6b", "#e9c46a", "#264653"];
+const BOOK_COLORS = ["#8c3f36", "#3e566b", "#c9a26b", "#4c6656", "#e4dccb", "#2f2f33", "#7a5b46"];
 
 /** A bookcase `len` long, `h` tall, its shelves facing ±(local z); rotY turns it. */
 function bookcase(len: number, h: number, x: number, z: number, rotY: number): THREE.Group {
@@ -266,32 +261,6 @@ function bookcase(len: number, h: number, x: number, z: number, rotY: number): T
   }
   books.count = n;
   g.add(books);
-  return g;
-}
-
-export function armchair(color: string): THREE.Group {
-  const g = new THREE.Group();
-  const cloth = toon(color);
-  g.add(mesh(roundedBox(0.95, 0.4, 0.9, 0.12), cloth, 0, 0.28, 0));
-  g.add(mesh(roundedBox(0.95, 0.75, 0.22, 0.1), cloth, 0, 0.75, -0.36));
-  for (const s of [-1, 1]) g.add(mesh(roundedBox(0.2, 0.55, 0.9, 0.08), cloth, s * 0.47, 0.5, 0));
-  return g;
-}
-
-export function sofa(color: string): THREE.Group {
-  const g = new THREE.Group();
-  const cloth = toon(color);
-  g.add(mesh(roundedBox(3.2, 0.4, 0.95, 0.12), cloth, 0, 0.28, 0));
-  g.add(mesh(roundedBox(3.2, 0.7, 0.25, 0.12), cloth, 0, 0.75, -0.36));
-  for (const s of [-1, 1]) g.add(mesh(roundedBox(0.25, 0.5, 0.95, 0.1), cloth, s * 1.55, 0.55, 0));
-  for (const [x, c] of [
-    [-0.8, "#ffd166"],
-    [0.8, "#118ab2"],
-  ] as const) {
-    const p = mesh(roundedBox(0.45, 0.4, 0.14, 0.1), toon(c), x, 0.72, -0.18);
-    p.rotation.x = -0.2;
-    g.add(p);
-  }
   return g;
 }
 

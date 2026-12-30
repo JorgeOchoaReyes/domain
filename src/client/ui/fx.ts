@@ -252,7 +252,7 @@ export const sound = {
 
 // --- confetti ---------------------------------------------------------------------
 
-const COLORS = ["#ff8a5b", "#ffd166", "#06d6a0", "#5bc0eb", "#ef476f", "#9b5de5"];
+const COLORS = ["#b8502f", "#e3b34c", "#4f8a66", "#5b8fa8", "#b23a2e", "#7d6a9c"];
 let layer: HTMLCanvasElement | null = null;
 let pieces: { x: number; y: number; vx: number; vy: number; r: number; vr: number; s: number; c: string }[] = [];
 let running = false;

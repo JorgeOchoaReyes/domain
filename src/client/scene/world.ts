@@ -1,4 +1,8 @@
 import { buildUpstairs, type Upstairs } from "./upstairs.js";
+import { buildWestWing, type WestWing } from "./westwing.js";
+import { contactShadows } from "./contact.js";
+import { Sky } from "./sky.js";
+import { LANES, buildPipeline, currentGoal, type Pipeline } from "../../shared/pipeline.js";
 import { buildParkland, type Parkland } from "./parkland.js";
 import { UPSTAIRS, UP_HEIGHT, BREAK_SPOTS, waitSpot, TEAM_FLOOR, TEAM_DESK_IDS, floorOf, type WalkPt } from "../../shared/layout.js";
 import { huddleSpot } from "../../shared/huddle.js";
@@ -9,7 +13,6 @@ import * as THREE from "three";
 // Only what moved gets its matrices recomputed (see there).
 import "./fastMatrices.js";
 import { drawnBy, isMergedPart, mergeStatic, mergeStats, pinsOf } from "./mergeStatic.js";
-import { OutlineEffect } from "three/examples/jsm/effects/OutlineEffect.js";
 import type { Desk, Look, Peer, Presentation } from "../../shared/protocol.js";
 import type { Idea } from "../../shared/ideas.js";
 import { AGENT_LABELS } from "../../shared/protocol.js";
@@ -22,6 +25,8 @@ import {
   REVIEW_SPOT,
   MONITOR_WALL,
   WALL_HEIGHT,
+  WEST,
+  WEST_SPLIT_Z,
   WORLD_BOUNDS,
   cameraOccluders,
   isIndoors,
@@ -32,16 +37,28 @@ import {
   inMyOffice,
   lineSpot,
   route,
+  seesAcrossHall,
 } from "../../shared/layout.js";
-import { Bot, Person } from "./characters.js";
+import { Bot, colleague, Person } from "./characters.js";
 import { Laptop } from "./laptop.js";
 import { paintMonitorWall, stepCamera, type WallView } from "./monitorwall.js";
 
+/** Where the sun is from what it lights, and its shadow map's two directions. */
+const SUN_FROM = new THREE.Vector3(-8, 18, 10);
+const SUN_RIGHT = new THREE.Vector3(0, 1, 0).cross(SUN_FROM).normalize();
+const SUN_UP = SUN_FROM.clone().cross(SUN_RIGHT).normalize();
+
+/** The rooms across the hallway from the work floor (lobby aside: you see right through it). */
+const HALL_ROOMS = { kitchen: 1, standup: 1, game: 1 } as const;
+type HallRoom = keyof typeof HALL_ROOMS;
+
 /** How long each camera stays up when the monitor wall cycles. */
 const CCTV_CYCLE_MS = 8000;
-import { buildOffice, type Collider, type LiveBoard, type Office } from "./office.js";
+import { SEAT_Y, buildOffice, setNameplate, type Collider, type LiveBoard, type Office } from "./office.js";
 import { buildRooms, type Rooms } from "./rooms.js";
 import { buildGameRoom, type GameRoom } from "./gameroom.js";
+import { listenToStudio, studioPlaced } from "./studio.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { buildProps, modelsPlaced, type Props } from "./props.js";
 import { buildCars, drive, type Car, type DriveInput } from "./cars.js";
 import { addExtras, type Extras } from "./extras.js";
@@ -50,6 +67,7 @@ import { Hand } from "./hand.js";
 import {
   paintBlankBoard,
   paintGoalsBoard,
+  paintPipelineBoard,
   paintIdeaBoard,
   paintLineBoard,
   paintSlide,
@@ -58,7 +76,7 @@ import {
   paintWorkersBoard,
 } from "./boards.js";
 import { TONES, briefLine, type ProgressState, type ToneId } from "../../shared/progress.js";
-import { disposeSprite, fitLabels, label, textSprite } from "./toon.js";
+import { DISPLAY, disposeSprite, fitLabels, label, textSprite } from "./toon.js";
 
 /**
  * The 3D office: renderer, camera, lights and the room (office.ts), plus the
@@ -71,6 +89,8 @@ const PLAYER_RADIUS = 0.35;
 /** How often a board out of sight is repainted (one at a time; see paintABoard). */
 const AWAY_PAINT_MS = 4000;
 const WORKER_SPEED = 3.6;
+/** How far behind its chair a worker stands to talk with you. */
+const STAND_BACK = 0.62;
 
 type Pt = { x: number; z: number };
 
@@ -84,6 +104,8 @@ interface WorkerView {
   pos: THREE.Vector3;
   facing: number;
   seated: boolean;
+  /** How far it's got up from its chair to talk with you: 0 sitting … 1 standing in front of it. */
+  up: number;
   speech: { sprite: THREE.Sprite; left: number } | null;
 }
 
@@ -95,7 +117,6 @@ interface PeerView {
 
 export class World {
   readonly renderer: THREE.WebGLRenderer;
-  private effect: OutlineEffect;
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   /** The local player's avatar group; moved by the Player controller. */
@@ -106,6 +127,9 @@ export class World {
   private office: Office;
   private rooms: Rooms;
   readonly gameRoom: GameRoom;
+  /** Mission control and the atrium, off the work floor's west wall. */
+  private west: WestWing;
+  private sky = new Sky();
   readonly hoops: Hoops;
   readonly ball: SoccerBall;
   private colliders: Collider[];
@@ -186,21 +210,28 @@ export class World {
   private camAt = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement, look: Look, name: string) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // Shadows are redrawn when render() says so (see there).
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    // keepAlive: an outline material is kept once made — otherwise one unused for a second is thrown away and remade (a hitch) when you come back to that room.
-    this.effect = new OutlineEffect(this.renderer, { defaultThickness: 0.0032, defaultColor: [0.17, 0.18, 0.26], defaultKeepAlive: true });
+    // Highlights roll off instead of clipping; screens and signs keep their colors.
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1.02;
 
     this.scene.background = new THREE.Color("#bfe3ff");
     this.scene.fog = new THREE.Fog("#bfe3ff", 40, 90);
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 200);
 
-    this.hemi = new THREE.HemisphereLight("#fff5e6", "#c9a27a", 1.5);
+    // What leather, brass and polished wood reflect: a soft-lit room.
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.42;
+    pmrem.dispose();
+
+    this.hemi = new THREE.HemisphereLight("#fffaf2", "#a8937c", 1.35);
     this.scene.add(this.hemi);
     this.ambient = new THREE.AmbientLight("#ffffff", 0.55);
     this.scene.add(this.ambient);
@@ -221,6 +252,9 @@ export class World {
     this.scene.add(this.rooms.group);
     this.gameRoom = buildGameRoom();
     this.scene.add(this.gameRoom.group);
+    this.west = buildWestWing();
+    this.scene.add(this.west.group);
+    this.scene.add(this.sky.mesh);
     this.hoops = new Hoops(this.scene);
     this.ball = new SoccerBall(this.scene);
     this.upstairs = buildUpstairs();
@@ -260,8 +294,8 @@ export class World {
     const street = buildCars();
     this.cars = street.cars;
     // The cars' footprints move with them (they're kept up to date in place).
-    this.colliders = [...this.office.colliders, ...this.rooms.colliders, ...this.gameRoom.colliders, ...this.upstairs.colliders, ...this.teamFloor.colliders, ...this.moreTeamFloors.flatMap((f) => f.colliders), ...this.park.colliders, ...this.props.colliders, ...street.colliders];
-    this.collectOccludable([this.office.group, this.rooms.group, this.gameRoom.group, this.teamFloor.group, ...this.moreTeamFloors.map((f) => f.group)]);
+    this.colliders = [...this.office.colliders, ...this.rooms.colliders, ...this.west.colliders, ...this.west.glass, ...this.gameRoom.colliders, ...this.upstairs.colliders, ...this.teamFloor.colliders, ...this.moreTeamFloors.flatMap((f) => f.colliders), ...this.park.colliders, ...this.props.colliders, ...street.colliders];
+    this.collectOccludable([this.office.group, this.rooms.group, this.west.group, this.gameRoom.group, this.teamFloor.group, ...this.moreTeamFloors.map((f) => f.group)]);
     // Lights in rooms that get hidden (the game room's neon, the pinball's flash) live in the
     // scene itself and are only dimmed while their room is hidden: three.js builds its shaders
     // for an exact number of lights, so a light coming and going recompiled every material on
@@ -280,16 +314,29 @@ export class World {
     // Static furniture is drawn merged, one mesh per material and patch of floor (see
     // mergeStatic): far fewer draw calls in the scene, the outlines and the shadows. What
     // the builders handed back for us to drive (anchors, boards, the gong…) stays as it is.
-    const mergeRoots = [this.office.group, this.rooms.group, ...Object.values(this.rooms.areas), this.gameRoom.group, this.upstairs.group, this.teamFloor.group, ...this.moreTeamFloors.map((f) => f.group), this.park.group, this.extras.grounds, this.extras.upstairs, this.pool.group];
-    mergeStatic(mergeRoots, pinsOf([this.office, this.rooms, this.gameRoom, this.upstairs, this.teamFloor, ...this.moreTeamFloors, this.park, this.extras, this.pool], mergeRoots));
+    const mergeRoots = [this.office.group, this.rooms.group, ...Object.values(this.rooms.areas), this.west.mission, this.west.atrium, this.gameRoom.group, this.upstairs.group, this.teamFloor.group, ...this.moreTeamFloors.map((f) => f.group), this.park.group, this.extras.grounds, this.extras.upstairs, this.pool.group];
+    mergeStatic(mergeRoots, pinsOf([this.office, this.rooms, this.west, this.gameRoom, this.upstairs, this.teamFloor, ...this.moreTeamFloors, this.park, this.extras, this.pool], mergeRoots));
+    // Soft shadows where furniture meets the floor: one mesh for each group that's shown and hidden together.
+    const still = [...this.office.colliders, ...this.rooms.colliders, ...this.gameRoom.colliders, ...this.upstairs.colliders, ...this.teamFloor.colliders, ...this.moreTeamFloors.flatMap((f) => f.colliders), ...this.props.colliders];
+    const under = (group: THREE.Object3D, own: Collider[]) => own.length && group.add(contactShadows(own));
+    const mid = (b: Collider) => ({ x: (b.minX + b.maxX) / 2, z: (b.minZ + b.maxZ) / 2 });
+    const onFloor = (n: number) => still.filter((b) => floorOf(mid(b).x) === n);
+    const ground = onFloor(1);
+    under(this.office.group, ground.filter((b) => isIndoors(mid(b).x, mid(b).z)));
+    under(this.rooms.areas.grounds, ground.filter((b) => !isIndoors(mid(b).x, mid(b).z)));
+    under(this.west.group, this.west.colliders);
+    under(this.upstairs.group, onFloor(2));
+    [this.teamFloor, ...this.moreTeamFloors].forEach((f, i) => under(f.group, onFloor(i + 3)));
     // The cars go in after: they move, so the see-through pass (fixed boxes) must never hide bits of them — their roofs vanished as you got in.
     this.rooms.areas.grounds.add(street.group);
     // Props' models load after this: each joins the camera's see-through pass as it arrives.
-    this.props.onModel = (m) => {
+    const arrived = (m: THREE.Object3D) => {
       m.updateWorldMatrix(true, true);
       this.collectOccludable([m]);
       this.warm(m);
     };
+    this.props.onModel = arrived;
+    listenToStudio(arrived);
     this.occluders = [...cameraOccluders(), ...this.upstairs.occluders, ...this.teamFloor.occluders, ...this.moreTeamFloors.flatMap((f) => f.occluders)];
     this.occluders.push({
       minX: ELEVATOR.x - ELEVATOR.width / 2,
@@ -352,7 +399,7 @@ export class World {
     if (minute === this.lastSkyMinute) return;
     this.lastSkyMinute = minute;
     const h = minute / 60;
-    const DAY = new THREE.Color("#bfe3ff");
+    const DAY = new THREE.Color("#cbe8fb");
     const DUSK = new THREE.Color("#ffb38a");
     const NIGHT = new THREE.Color("#1c2547");
     // 0 = night, 1 = day, with dawn 5–7 and dusk 17–20 in between.
@@ -363,6 +410,7 @@ export class World {
     this.scene.fog?.color.copy(sky);
     this.sun.color.set(light > 0.2 ? "#fff1d6" : "#b8c8ff").lerp(new THREE.Color("#ffb070"), warm * 0.5);
     this.daylight = light;
+    this.sky.setHour(h, sky, light, warm);
   }
 
   /**
@@ -374,9 +422,10 @@ export class World {
     const target = isIndoors(p.x, p.z) ? Math.max(this.daylight, 0.8) : this.daylight;
     this.seen += (target - this.seen) * Math.min(1, dt * 2.5);
     const l = this.seen;
-    this.sun.intensity = 0.25 + 1.35 * l;
-    this.hemi.intensity = 0.55 + 0.95 * l;
-    this.ambient.intensity = 0.22 + 0.33 * l;
+    this.sun.intensity = 0.25 + 1.55 * l;
+    this.hemi.intensity = 0.5 + 1.15 * l;
+    this.ambient.intensity = 0.18 + 0.5 * l;
+    this.scene.environmentIntensity = 0.16 + 0.26 * l;
     this.ambient.color.set("#ffffff").lerp(new THREE.Color("#8fa4ff"), (1 - l) * 0.5);
   }
 
@@ -483,6 +532,18 @@ export class World {
     this.gongT = 2.5;
   }
 
+  /** The goal shipped: Mission control's rocket flies. */
+  launch(): void {
+    this.west.launch();
+  }
+
+  /** The goal in play, end to end (null with no goals); worked out again when the office or its goals change. */
+  private pipeline(): Pipeline | null {
+    const p = this.progress;
+    const goal = p && currentGoal(p.goals, p.session?.goalId);
+    return goal ? buildPipeline(goal, this.desks, p.goals, this.line) : null;
+  }
+
   /** Who's presenting in your office (they walk to the podium), and the slide up. */
   setPresenting(deskId: string | null, slide = 0): void {
     if (deskId !== this.presenting) {
@@ -565,6 +626,37 @@ export class World {
     }
   }
 
+  /** The worker you're in a conversation with: it stays where it is and faces you. */
+  talkingTo: string | null = null;
+
+  /** The worker nearest you that you could talk to, wherever it is (its desk, in line, at the stand-up). */
+  workerNear(x: number, z: number, radius: number): string | null {
+    let best: string | null = null;
+    let bestD = radius;
+    for (const [id, view] of this.workers) {
+      const d = Math.hypot(view.pos.x - x, view.pos.z - z);
+      if (d < bestD) {
+        best = id;
+        bestD = d;
+      }
+    }
+    return best;
+  }
+
+  /** Where a worker is standing or sitting now. */
+  workerAt(deskId: string): { x: number; z: number } | null {
+    const v = this.workers.get(deskId);
+    return v ? { x: v.pos.x, z: v.pos.z } : null;
+  }
+
+  /** Where its face will be once it's facing you to talk (it gets up from its chair). */
+  faceSpot(deskId: string): { x: number; y: number; z: number } | null {
+    const v = this.workers.get(deskId);
+    if (!v) return null;
+    const back = v.seated ? STAND_BACK : 0;
+    return { x: v.pos.x - Math.sin(v.dest.facing) * back, y: 0.6, z: v.pos.z - Math.cos(v.dest.facing) * back };
+  }
+
   /** A worker says something: a speech bubble over its head for a while. */
   speak(deskId: string, text: string): void {
     const view = this.workers.get(deskId);
@@ -583,7 +675,13 @@ export class World {
   private syncDesks(desks: Desk[]): void {
     for (const desk of desks) {
       const view = this.office.desks.get(desk.id);
-      if (view) view.vacancy.visible = !desk.worker;
+      if (view) {
+        view.vacancy.visible = !desk.worker;
+        // Someone's always in: a colleague off the clock, until this desk has a worker of its own.
+        if (!desk.worker && !view.colleague) view.seatAnchor.add((view.colleague = colleague(Number(desk.id.replace(/\D/g, "")) || 0)));
+        if (view.colleague) view.colleague.visible = !desk.worker;
+        setNameplate(view, desk.worker ? (desk.worker.identity?.name ?? AGENT_LABELS[desk.worker.agent]) : null);
+      }
       const laptop = this.laptops.get(desk.id);
       if (laptop) laptop.setHeader(desk.worker?.status ?? null, desk.worker ? `${AGENT_LABELS[desk.worker.agent]} — ${desk.worker.activity}` : "");
     }
@@ -604,7 +702,9 @@ export class World {
     }
 
     const seen = new Set<string>();
-    // Who's free (idle, no task, not in line): they wait at the stand-up for a task, in a ring.
+    // Who's free (idle, no task, not in line): in their cubicles — or, while you're in the
+    // stand-up room, there in a ring, waiting for a task.
+    const gather = roomAt(this.player.position.x, this.player.position.z).id === "standup";
     const hasTask = (id: string) => this.progress?.goals.some((g) => g.tasks.some((t) => t.deskId === id && t.status !== "done")) ?? false;
     const freeIds = desks.filter((d) => d.worker?.status === "idle" && !hasTask(d.id) && !spots.has(d.id)).map((d) => d.id);
     this.waitingAt.clear();
@@ -623,8 +723,8 @@ export class World {
       if (!def) continue;
       const seat = deskSeat(def, 0.93);
       const atDesk = { x: seat.x, z: seat.z, facing: def.rotY + Math.PI, seated: true, key: "desk" };
-      // Nothing to do: off to the stand-up to wait for a task (back to its desk the moment
-      // there's work), with a short break round the lounge now and then.
+      // Nothing to do: at its desk (or over to the stand-up when you are), with a short break
+      // round the lounge now and then, and back the moment there's work.
       const free = freeIds.includes(desk.id);
       const now = performance.now();
       if (!free) this.idleSince.delete(desk.id);
@@ -637,7 +737,7 @@ export class World {
           // Round the lounge, or a game of pool.
           const i = (n + Math.floor(now / 45_000)) % (BREAK_SPOTS.length + POOL.spots.length);
           dest = i < BREAK_SPOTS.length ? { ...BREAK_SPOTS[i], seated: false, key: `break-${i}` } : { ...POOL.spots[i - BREAK_SPOTS.length], seated: false, key: `pool-${i - BREAK_SPOTS.length}` };
-        } else {
+        } else if (gather) {
           const at = freeIds.indexOf(desk.id);
           const s = waitSpot(at);
           dest = { ...s, seated: false, key: `wait-${at}` };
@@ -667,11 +767,12 @@ export class World {
           pos: new THREE.Vector3(atDesk.x, 0, atDesk.z),
           facing: atDesk.facing,
           seated: true,
+          up: 0,
           speech: null,
         };
         this.workers.set(desk.id, view);
       }
-      if (dest.key !== view.destKey) {
+      if (dest.key !== view.destKey && desk.id !== this.talkingTo) {
         view.destKey = dest.key;
         view.dest = dest;
         view.path = route({ x: view.pos.x, z: view.pos.z }, dest);
@@ -682,7 +783,7 @@ export class World {
       const terms = task ? briefLine(task) : "";
       const mentor = w.internOf ? this.desks.find((x) => x.id === w.internOf)?.worker : null;
       view.bot.name = w.identity?.name ?? (w.internOf ? `Intern of ${mentor?.identity?.name ?? w.internOf.replace("desk-", "desk ")}` : null);
-      const activity = (w.lentTo ? `🤝 Working for ${w.lentTo} (${w.hiredBy}'s) · ` : "") + (hd && !spots.has(desk.id) ? "🤝 In the team huddle" : this.waitingAt.has(desk.id) ? "🙋 At the stand-up, waiting for a task" : w.activity);
+      const activity = (w.lentTo ? `🤝 Working for ${w.lentTo} (${w.hiredBy}'s) · ` : "") + (hd && !spots.has(desk.id) ? "🤝 In the team huddle" : desk.id === this.talkingTo ? "💬 Talking with you" : this.waitingAt.has(desk.id) ? "🙋 At the stand-up, waiting for a task" : w.activity);
       view.bot.setCard(w.status, w.hiredBy, terms ? `${activity} · ${terms}` : activity, desk.id === this.presenting, w.doing ?? "");
     }
     for (const id of [...this.workers.keys()]) if (!seen.has(id)) this.removeWorker(id);
@@ -860,10 +961,15 @@ export class World {
     const now = performance.now();
     const pp = this.player.position;
     // The sun's shadows follow you round the campus.
-    const sx = Math.round(pp.x / 4) * 4;
-    const sz = Math.round(pp.z / 4) * 4;
-    this.sun.target.position.set(sx, 0, sz);
-    this.sun.position.set(sx - 8, 18, sz + 10);
+    // They move by whole shadow pixels, so edges hold still instead of crawling or jumping.
+    const box = this.sun.shadow.camera;
+    const at = this.sun.target.position.set(pp.x, 0, pp.z);
+    for (const [axis, span, px] of [[SUN_RIGHT, box.right - box.left, this.sun.shadow.mapSize.x], [SUN_UP, box.top - box.bottom, this.sun.shadow.mapSize.y]] as const) {
+      const texel = span / px;
+      const d = at.dot(axis);
+      at.addScaledVector(axis, Math.round(d / texel) * texel - d);
+    }
+    this.sun.position.copy(at).add(SUN_FROM);
     this.rooms.update(dt, now, { x: pp.x, z: pp.z });
     this.cullAreas();
     this.gameRoom.update(dt, now);
@@ -878,6 +984,8 @@ export class World {
       this.syncWorkers(this.desks, this.line);
     }
     this.upstairs.update(dt);
+    if (this.west.group.visible) this.west.update(dt, now);
+    this.sky.update(now, this.camera.getWorldPosition(this.camAt));
     this.park.update(dt, now);
     this.events.hoop = this.hoops.update(dt);
     this.updateSky();
@@ -908,7 +1016,8 @@ export class World {
     }
 
     for (const [deskId, view] of this.workers) {
-      const walking = view.path.length > 0;
+      // It stops to talk with you, wherever it was off to.
+      const walking = view.path.length > 0 && deskId !== this.talkingTo;
       if (walking) {
         const next = view.path[0] as WalkPt;
         if (next.lift) {
@@ -931,14 +1040,24 @@ export class World {
         if (dist > 0.01) view.facing = turnToward(view.facing, Math.atan2(dx, dz), dt * 10);
         if (!view.path.length) view.seated = view.dest.seated;
       } else {
-        view.facing = turnToward(view.facing, view.dest.facing, dt * 6);
+        // Talking with you, it turns to you (its chair swivels); else it's back to what it was at.
+        const p = this.player.position;
+        view.facing = turnToward(view.facing, deskId === this.talkingTo ? Math.atan2(p.x - view.pos.x, p.z - view.pos.z) : view.dest.facing, dt * 6);
       }
       const root = view.bot.root;
       root.position.copy(view.pos);
-      root.position.y = view.seated ? 0.4 : 0;
+      root.position.y = view.seated ? SEAT_Y : 0;
+      // At its desk it gets up and steps out from behind its chair to talk (the chair's back would hide it).
+      const up = view.seated && deskId === this.talkingTo ? 1 : 0;
+      view.up = view.seated ? view.up + (up - view.up) * (1 - Math.exp(-dt * 7)) : 0;
+      if (view.up > 0.002) {
+        root.position.x -= Math.sin(view.dest.facing) * STAND_BACK * view.up;
+        root.position.z -= Math.cos(view.dest.facing) * STAND_BACK * view.up;
+        root.position.y = SEAT_Y * (1 - view.up);
+      }
       root.rotation.y = view.facing;
       const desk = this.desks.find((d) => d.id === deskId);
-      view.bot.update(dt, { seated: view.seated, walking, status: desk?.worker?.status ?? "idle" });
+      view.bot.update(dt, { seated: view.seated && view.up < 0.5, walking, status: desk?.worker?.status ?? "idle" });
       if (view.speech) {
         view.speech.left -= dt;
         if (view.speech.left <= 0) {
@@ -954,8 +1073,21 @@ export class World {
     const p = this.player.position;
     for (const [id, view] of this.office.desks) {
       if (view.vacancy.visible) {
-        view.vacancy.position.y = 1.38 + bob;
+        // The + floats over its head.
+        view.vacancy.position.set(0, 1.68 + bob, 0.93);
+        view.vacancy.scale.setScalar(THREE.MathUtils.clamp(Math.hypot(view.def.x - p.x, view.def.z - p.z) - 1.9, 0.001, 0.75));
         view.vacancy.rotation.y += dt * 1.5;
+        if (view.colleague) {
+          // Breathing, and rocking a little in its chair: each in its own time.
+          const t = now * 0.001 + view.def.x * 1.7 + view.def.z;
+          view.colleague.position.y = Math.sin(t * 1.9) * 0.012;
+          // Come close and it swivels round to see who it is.
+          const seat = deskSeat(view.def, 0.93);
+          const dx = p.x - seat.x;
+          const dz = p.z - seat.z;
+          const look = Math.hypot(dx, dz) < 3.4 ? Math.atan2(dx, dz) - view.def.rotY - Math.PI : Math.sin(t * 0.45) * 0.16;
+          view.colleague.rotation.y = turnToward(view.colleague.rotation.y, look, dt * 5);
+        }
       }
       const near = Math.hypot(view.def.x - p.x, view.def.z - p.z) < 9;
       this.laptops.get(id)?.update(now, near);
@@ -992,6 +1124,8 @@ export class World {
     if (this.boardsDirty) {
       this.boardsDirty = false;
       this.markBoards();
+      const line = this.pipeline();
+      this.west.setPipeline(line?.progress ?? 0, LANES.map((l) => line?.lanes[l.id].length ?? 0));
     }
     this.paintABoard(now);
   }
@@ -1042,6 +1176,15 @@ export class World {
           const goalTitle = s?.goalId ? (this.progress!.goals.find((g) => g.id === s.goalId)?.title ?? null) : null;
           paintTv(this.office.tv.canvas, this.line, current(), s, goalTitle);
         },
+      },
+      {
+        name: "pipeline",
+        tex: this.west.wall.texture,
+        visible: () => this.west.group.visible && ["mission", "atrium", "floor"].includes(here()),
+        // The minutes on its cards tick over.
+        key: () => `${goalsKey()}|${desksKey()}|${JSON.stringify(this.line)}|${Math.floor(Date.now() / 60_000)}`,
+        paint: () => paintPipelineBoard(this.west.wall.canvas, this.pipeline(), this.desks),
+        every: 1000,
       },
       { name: "slide", tex: this.office.screen.texture, visible: onFloor, key: () => `${JSON.stringify(current())}|${this.slide}|${this.line.length}`, paint: () => paintSlide(this.office.screen.canvas, current(), this.slide, this.line.length) },
       { name: "gameWorkers", tex: gm.workers.texture, visible: inGameRoom, key: desksKey, paint: () => paintWorkersBoard(gm.workers.canvas, this.desks) },
@@ -1108,7 +1251,7 @@ export class World {
 
   render(): void {
     fitLabels(this.camera.getWorldPosition(this.camAt));
-    // In VR: one plain pass per eye (outlines would double the cost), and the
+    // In VR: one plain pass per eye, and the
     // quality stays where it is — the headset sets its own frame rate.
     if (this.renderer.xr.isPresenting) {
       this.renderer.render(this.scene, this.camera);
@@ -1121,8 +1264,7 @@ export class World {
     // halves the shadow pass).
     this.shadowTick = (this.shadowTick + 1) % 2;
     this.renderer.shadowMap.needsUpdate = this.quality === "high" || this.shadowTick === 0;
-    if (this.outlines) this.drawOutlined();
-    else this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
     relight();
     this.trackFrame();
   }
@@ -1133,20 +1275,6 @@ export class World {
     return mergeStats;
   }
 
-  /** The scene, then its outlines. */
-  private drawOutlined(): void {
-    // The outline pass walks the scene twice to swap materials: only what's visible
-    // (whole floors and areas are hidden at a time, and merged furniture's originals
-    // are drawn by their merged pieces — no need to walk them).
-    const traverse = this.scene.traverse;
-    this.scene.traverse = this.scene.traverseVisible;
-    try {
-      this.effect.render(this.scene, this.camera);
-    } finally {
-      this.scene.traverse = traverse;
-    }
-  }
-
   /** Lights moved out of their rooms (see the constructor), and the room each belongs to. */
   private areaLights: { light: THREE.Light; home: THREE.Object3D }[] = [];
 
@@ -1155,7 +1283,7 @@ export class World {
     const saved: [THREE.Light, number][] = [];
     for (const { light, home } of this.areaLights) {
       let shown = true;
-      for (let o: THREE.Object3D | null = home; o; o = o.parent) if (!o.visible) shown = false;
+      for (let o: THREE.Object3D | null = home; o; o = o.parent) if (!o.visible && !o.userData.behindWall) shown = false;
       if (!shown && light.intensity !== 0) {
         saved.push([light, light.intensity]);
         light.intensity = 0;
@@ -1175,7 +1303,7 @@ export class World {
     // The model files first (they're small and local), so they're warmed up too, and the
     // office from the server (its workers are drawn, and its boards painted, below: the first
     // paint of the monitor wall's terminals took 30–50 ms) — but never wait long.
-    await Promise.race([Promise.all([modelsPlaced(), this.firstSync]), new Promise((r) => setTimeout(r, 4000))]);
+    await Promise.race([Promise.all([modelsPlaced(), studioPlaced(), this.firstSync]), new Promise((r) => setTimeout(r, 4000))]);
     // Every board painted once now, seen or not, so the first look at one is just a look.
     for (const b of this.boards()) {
       b.paint();
@@ -1206,21 +1334,26 @@ export class World {
         for (const o of culled) o.frustumCulled = true;
       };
     };
+    // Workers come later: one of each stands in, so the first you see doesn't stop the game (it did, for a third of a second).
+    const stand = new THREE.Group();
+    for (const face of ["smile", "cool"] as const) stand.add(new Bot("claude", { color: "#c96f4a", face, hat: "headset", accessory: "badge" }).root);
+    this.scene.add(stand);
     let restore = showAll();
     try {
       await this.renderer.compileAsync(this.scene, this.camera);
       // The frames drawn while that compiled hid the areas you can't see again: show it all
-      // once more for the draw that compiles the outline and shadow materials (three makes
+      // once more for the draw that compiles the shadow materials (three makes
       // those the first time it draws each thing — so far, only what's seen from the door).
       restore();
       restore = showAll();
       this.renderer.shadowMap.needsUpdate = true;
-      if (this.outlines) this.drawOutlined();
-      else this.renderer.render(this.scene, this.camera);
+      this.renderer.render(this.scene, this.camera);
     } catch {
       /* compiling ahead is only an optimization */
     } finally {
       restore();
+      // Kept, unseen: with nothing using them, the shaders would be let go again.
+      stand.visible = false;
     }
   }
 
@@ -1252,7 +1385,6 @@ export class World {
 
   // --- graphics quality ------------------------------------------------------------
 
-  private outlines = true;
   private quality: Quality = "balanced";
   private frameTimes: number[] = [];
   private lastFrameAt = 0;
@@ -1262,14 +1394,13 @@ export class World {
   autoQuality = true;
 
   /**
-   * High: outlines, sharp shadows, full resolution. Balanced: outlines and
-   * lighter shadows. Fast: no outlines or shadows, standard resolution — for
+   * High: sharp shadows, drawn finer than the screen so edges are smooth. Balanced:
+   * lighter shadows. Fast: no shadows, standard resolution — for
    * machines where the office feels sluggish.
    */
   setQuality(q: Quality): void {
     this.quality = q;
-    this.outlines = q !== "fast";
-    this.renderer.setPixelRatio(q === "high" ? Math.min(devicePixelRatio, 2) : q === "balanced" ? Math.min(devicePixelRatio, 1.25) : 1);
+    this.renderer.setPixelRatio(q === "high" ? THREE.MathUtils.clamp(devicePixelRatio, 1.5, 2) : q === "balanced" ? Math.min(devicePixelRatio, 1.25) : 1);
     this.renderer.shadowMap.enabled = q !== "fast";
     const size = q === "high" ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== size) {
@@ -1287,6 +1418,13 @@ export class World {
     });
     this.resize();
     this.frameTimes = [];
+  }
+
+  /** Whether this computer's graphics card is a strong one (High suits it). */
+  get strongGpu(): boolean {
+    const gl = this.renderer.getContext();
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    return !!info && /RTX|GTX|Radeon(\(TM\))? (RX|Pro)|Arc\b.*[AB]\d{3}|Apple M\d/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
   }
 
   /** Drop a level when the last few seconds ran under ~45 fps. */
@@ -1319,7 +1457,13 @@ export class World {
     const rp = roomAt(p.x, p.z).id;
     const rc = roomAt(c.x, c.z).id;
     const outside = rp === "outside" && rc === "outside";
-    const seeGrounds = [rp, rc].some((r) => r === "outside" || r === "lobby" || r === "hall");
+    const inWing = [rp, rc].some((r) => r === "mission" || r === "atrium");
+    // From the work floor, the wing's doors and windows — and the lawn through its glass — show only when you look west.
+    const e = this.camera.matrixWorld.elements;
+    const west = (rp === "floor" || rc === "floor") && -e[8] < 0.62;
+    const seeGrounds = west || [rp, rc].some((r) => r === "outside" || r === "lobby" || r === "hall" || r === "mission" || r === "atrium");
+    // Right outside the atrium, you can see through it onto the work floor (from further off, a stand-in does: see `shut`).
+    const byGlass = outside && p.x < WEST.maxX && p.x > WEST.minX - 7 && p.z > WEST_SPLIT_Z && p.z < WEST.maxZ + 7;
     const a = this.rooms.areas;
     // Upstairs, floor 2 is all there is (the city's painted outside its windows).
     // Upstairs, only that floor is there (the city's painted outside its windows).
@@ -1329,17 +1473,35 @@ export class World {
     this.teamFloor.group.visible = floor === 3;
     this.moreTeamFloors.forEach((f, i) => (f.group.visible = floor === i + 4));
     this.rooms.group.visible = !up;
-    this.park.group.visible = !up && seeGrounds;
-    this.extras.grounds.visible = !up && seeGrounds;
+    // (The track and the pond are round the back: out of sight from the desks.)
+    const roam = seeGrounds && !(west && rp === "floor" && rc === "floor");
+    this.park.group.visible = !up && roam;
+    this.extras.grounds.visible = !up && roam;
     this.extras.upstairs.visible = floor === 2;
-    this.office.group.visible = !outside && !up;
+    this.west.group.visible = !up && (outside || inWing || west);
+    this.office.group.visible = (!outside || byGlass) && !up;
     this.gameRoom.group.visible = !outside && !up;
-    this.props.group.visible = !outside && !up;
+    this.west.shut.visible = !this.office.group.visible;
+    this.props.group.visible = (!outside || byGlass) && !up;
     a.kitchen.visible = !outside;
     a.standup.visible = !outside;
+    // Across the hallway, what no doorway gives onto from here isn't drawn.
+    // (Its lights stay: see dimHiddenLights.)
+    const inWingRoom = (r: string): r is HallRoom => r in HALL_ROOMS;
+    const eyes = [p, c];
+    for (const [room, group] of [["kitchen", a.kitchen], ["standup", a.standup], ["game", this.gameRoom.group]] as const) {
+      const near = !up && [rp, rc].every((r) => r === "floor" || r === "office" || r === "mission" || r === "atrium");
+      const hidden = near && !eyes.some((e) => seesAcrossHall(e, room));
+      group.userData.behindWall = hidden && group.visible;
+      if (hidden) group.visible = false;
+    }
+    const g = this.office.group;
+    const hidden = !up && inWingRoom(rp) && inWingRoom(rc) && !([[rp, p], [rc, c]] as const).some(([r, e]) => seesAcrossHall(e, r as HallRoom));
+    g.userData.behindWall = hidden && g.visible;
+    if (hidden) g.visible = false;
     a.grounds.visible = seeGrounds;
     // Workers you can see: the ones on your floor.
-    for (const w of this.workers.values()) w.bot.root.visible = floorOf(w.pos.x) === floor && (floor !== 1 || !outside);
+    for (const w of this.workers.values()) w.bot.root.visible = floorOf(w.pos.x) === floor && (floor !== 1 || !outside || byGlass);
   }
 
   /** Small static things (lamps, signs, plants, furniture) that may be hidden when in the way. */
@@ -1354,7 +1516,7 @@ export class World {
       g.updateMatrixWorld(true);
       g.traverse((o) => {
         const m = o as THREE.Mesh;
-        if (!m.isMesh && !(o as THREE.Sprite).isSprite) return;
+        if ((!m.isMesh && !(o as THREE.Sprite).isSprite) || o.userData.keep) return;
         const box = new THREE.Box3().setFromObject(m);
         box.getSize(size);
         // Walls, floors, ceilings and the roof are wide: they're never hidden
@@ -1422,26 +1584,26 @@ function keySprite(key: string): THREE.Sprite {
   const c = document.createElement("canvas");
   c.width = c.height = 128;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#2b2d42";
+  g.fillStyle = "#b9b1a2";
   g.beginPath();
-  g.roundRect(10, 16, 108, 104, 22);
+  g.roundRect(14, 18, 100, 100, 16);
   g.fill();
-  g.fillStyle = "#fffaf3";
+  g.fillStyle = "#fbf8f1";
   g.beginPath();
-  g.roundRect(10, 8, 108, 100, 22);
+  g.roundRect(14, 8, 100, 98, 16);
   g.fill();
-  g.lineWidth = 7;
-  g.strokeStyle = "#2b2d42";
+  g.lineWidth = 2;
+  g.strokeStyle = "rgba(38,36,31,.35)";
   g.stroke();
-  g.fillStyle = "#2b2d42";
-  g.font = '900 68px Nunito, ui-rounded, "Segoe UI", system-ui, sans-serif';
+  g.fillStyle = "#26241f";
+  g.font = `800 64px ${DISPLAY}`;
   g.textAlign = "center";
   g.textBaseline = "middle";
   g.fillText(key, 64, 62);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-  sprite.scale.set(0.42, 0.42, 1);
+  sprite.scale.set(0.34, 0.34, 1);
   sprite.renderOrder = 20;
   return label(sprite);
 }
@@ -1482,7 +1644,7 @@ function skateboard(): THREE.Group {
   return g;
 }
 
-/** Free workers wait at the stand-up most of the time, and take a break for part of each cycle. */
+/** Free workers are at their desks most of the time, and take a break for part of each cycle. */
 const WAIT_CYCLE_MS = 6 * 60_000;
 const BREAK_MS = 90_000;
 

@@ -1,3 +1,4 @@
+import { FONT } from "./toon.js";
 import * as THREE from "three";
 import { ALL_ARCADES, floorOf,
   BUILDING,
@@ -44,7 +45,7 @@ const ROOM = {
   minZ: WING_ROOMS_Z,
   maxZ: BUILDING.maxZ,
 };
-const F = 'Nunito, ui-rounded, "Segoe UI", system-ui, sans-serif';
+const F = FONT;
 const NEON = ["#ff4fd8", "#3ef0ff", "#ffe14d", "#7cff6b"];
 
 interface Cabinet {

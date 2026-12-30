@@ -1,26 +1,33 @@
 import type { AgentKind, ClientMessage, ServerMessage, VoicesState } from "../shared/protocol.js";
+import type { Ear, EarHandlers } from "./dialogue.js";
 import {
   MAX_SECONDS,
+  NATURAL_VOICES,
   SAMPLE_RATE,
+  SILENCE,
   SilenceDetector,
   concatFloat,
   fallbackEngine,
   floatToInt16,
   insertAt,
   isVoiceEngine,
+  naturalVoiceFor,
   pcmBytes,
   pickEngine,
   resample,
   rms,
   sizeLabel,
+  speechChunks,
+  type SilenceOptions,
   type VoiceCaps,
   type VoiceEngine,
   type WhisperState,
 } from "../shared/voice.js";
 
 /**
- * Voice: text-to-speech for an agent's presentation (the browser's Web Speech
- * voices), and speech-to-text for the 🎤 — by default recorded here and
+ * Voice: text-to-speech for what an agent says — in natural voices made on
+ * the office's computer (Supertonic, once downloaded), else the browser's Web
+ * Speech voices — and speech-to-text for the 🎤 — by default recorded here and
  * transcribed on the office's computer with Whisper (free, private, offline
  * after one download), else the browser's recognition or the computer's own
  * dictation (see below). Everything degrades gracefully when something's missing.
@@ -35,6 +42,7 @@ import {
 
 let eleven: VoicesState = { on: false, voices: [] };
 let sendMsg: ((m: ClientMessage) => void) | null = null;
+/** Speech on its way: a data: URL to play, or null (say it another way). */
 const waiting = new Map<string, (audio: string | null) => void>();
 let onVoices: (() => void) | null = null;
 const AUTO_KEY = "domain.elevenAuto";
@@ -44,6 +52,7 @@ export function useVoices(send: (m: ClientMessage) => void): void {
   sendMsg = send;
   send({ t: "voicesGet" });
   send({ t: "whisperGet" });
+  send({ t: "speechGet" });
 }
 
 /** Feed every server message through here. */
@@ -52,11 +61,14 @@ export function ingestVoices(msg: ServerMessage): void {
     eleven = msg.state;
     onVoices?.();
   } else if (msg.t === "ttsAudio") {
-    waiting.get(msg.id)?.(msg.audio ?? null);
+    waiting.get(msg.id)?.(msg.audio ? `data:${msg.type ?? "audio/mpeg"};base64,${msg.audio}` : null);
     waiting.delete(msg.id);
   } else if (msg.t === "whisper") {
     whisper = msg.state;
     for (const f of [...whisperWatchers]) f();
+  } else if (msg.t === "speech") {
+    natural = msg.state;
+    for (const f of [...naturalWatchers]) f();
   } else if (msg.t === "transcribed") {
     transcribing.get(msg.id)?.(msg);
   } else if (msg.t === "dictated") {
@@ -103,10 +115,93 @@ function elevenVoice(agent: AgentKind, voiceName: string): string | null {
   return eleven.voices[Math.max(0, order.indexOf(agent)) % eleven.voices.length].id;
 }
 
+// --- natural voices, made on the office's computer --------------------------------
+
+let natural: WhisperState | null = null;
+const naturalWatchers = new Set<() => void>();
+const NATURAL_KEY = "domain.naturalVoices";
+
+/** The natural voices, as last heard (null: not heard yet). */
+export function naturalState(): WhisperState | null {
+  return natural;
+}
+/** Run when they change (downloading, ready…); returns how to stop. */
+export function watchNatural(fn: () => void): () => void {
+  naturalWatchers.add(fn);
+  return () => naturalWatchers.delete(fn);
+}
+/** Download them (once), or have them ready to speak. */
+export function prepareNatural(): void {
+  sendMsg?.({ t: "speechPrepare" });
+}
+/** Whether workers speak in them (when they're here). */
+export function naturalOn(): boolean {
+  try {
+    return localStorage.getItem(NATURAL_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+export function setNaturalOn(on: boolean): void {
+  try {
+    localStorage.setItem(NATURAL_KEY, on ? "1" : "0");
+  } catch {
+    /* storage blocked */
+  }
+}
+
+/** The natural voice to use, if any: the one chosen, else the worker's own by its seed. */
+function naturalVoice(seed: string, voiceName: string): string | null {
+  if (natural?.status !== "ready" || !naturalOn()) return null;
+  if (voiceName.startsWith("st:")) return NATURAL_VOICES.some((v) => `st:${v.id}` === voiceName) ? voiceName.slice(3) : null;
+  // A voice of the browser's, picked by hand, stays.
+  return voiceName && !voiceName.startsWith("el:") ? null : naturalVoiceFor(seed);
+}
+
 let audio: HTMLAudioElement | null = null;
+/** Settles the piece playing now (when it's cut off). */
+let cutOff: (() => void) | null = null;
 let ttsSeq = 0;
 
-function elevenAudio(text: string, voice: string): Promise<string | null> {
+/** Play a piece of speech: true once it's over, false if it couldn't play. */
+function play(url: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const a = new Audio(url);
+    audio = a;
+    const end = (ok: boolean) => {
+      if (audio === a) audio = null;
+      cutOff = null;
+      resolve(ok);
+    };
+    cutOff = () => {
+      a.pause();
+      end(true);
+    };
+    a.onended = () => end(true);
+    a.onerror = () => end(false);
+    a.play().catch(() => end(false));
+  });
+}
+
+/** Say something in pieces, each made while the one before is playing. If a piece can't be made, the browser's voice says the rest. */
+async function speakMade(pieces: string[], voice: string, rest: (text: string) => void, onEnd?: () => void): Promise<void> {
+  const token = {};
+  elToken = token;
+  const make = (i: number) => (i < pieces.length ? madeAudio(pieces[i], voice) : null);
+  let next = make(0);
+  for (let i = 0; i < pieces.length; i++) {
+    const url = await next!;
+    if (elToken !== token) return; // cancelled meanwhile
+    next = make(i + 1);
+    const ok = url !== null && (await play(url));
+    if (elToken !== token) return;
+    if (!ok) return rest(pieces.slice(i).join(" "));
+  }
+  elToken = null;
+  onEnd?.();
+}
+
+function madeAudio(text: string, voice: string): Promise<string | null> {
   if (!sendMsg) return Promise.resolve(null);
   const id = `tts-${Date.now()}-${++ttsSeq}`;
   return new Promise((resolve) => {
@@ -152,11 +247,13 @@ export function listVoices(): { name: string; lang: string; label?: string }[] {
   if (ttsSupported() && !voiceList.length) loadVoices();
   const en = (v: SpeechSynthesisVoice) => (v.lang.toLowerCase().startsWith("en") ? 0 : 1);
   const el = eleven.on ? eleven.voices.map((v) => ({ name: `el:${v.id}`, lang: v.about ? `ElevenLabs · ${v.about}` : "ElevenLabs", label: v.name })) : [];
-  return [...el, ...[...voiceList].sort((a, b) => en(a) - en(b) || a.name.localeCompare(b.name)).map((v) => ({ name: v.name, lang: v.lang }))];
+  const st = natural && natural.status !== "failed" ? NATURAL_VOICES.map((v) => ({ name: `st:${v.id}`, lang: `on this computer · ${v.about}`, label: v.name })) : [];
+  return [...st, ...el, ...[...voiceList].sort((a, b) => en(a) - en(b) || a.name.localeCompare(b.name)).map((v) => ({ name: v.name, lang: v.lang }))];
 }
 
 /** A voice's name to show (ElevenLabs voices are kept as "el:<id>"). */
 export function voiceLabel(name: string): string {
+  if (name.startsWith("st:")) return NATURAL_VOICES.find((v) => `st:${v.id}` === name)?.name ?? "Natural voice";
   return name.startsWith("el:") ? (eleven.voices.find((v) => `el:${v.id}` === name)?.name ?? "ElevenLabs voice") : name;
 }
 
@@ -167,38 +264,22 @@ export function ttsSupported(): boolean {
 /**
  * Speak text in an agent's voice — or a character's own, by voice name —
  * cancelling anything already speaking. `onEnd` runs when it finishes (not
- * when it is cancelled).
+ * when it is cancelled). `seed` is who's talking (a character's or a desk's
+ * id): workers with no voice of their own still each sound different.
  */
-export function speak(text: string, agent: AgentKind, onEnd?: () => void, voiceName = ""): void {
+export function speak(text: string, agent: AgentKind, onEnd?: () => void, voiceName = "", seed: string = agent): void {
+  // A voice of the browser's by name, or its pick for this agent.
+  const byName = /^(?:el|st):/.test(voiceName) ? "" : voiceName;
+  const plain = (t: string) => speakBrowser(t, agent, onEnd, byName);
   const el = text.trim() ? elevenVoice(agent, voiceName) : null;
-  if (el) {
-    stopSpeaking();
-    const token = {};
-    elToken = token;
-    void elevenAudio(text, el).then((mp3) => {
-      if (elToken !== token) return; // cancelled meanwhile
-      if (!mp3) return speakBrowser(text, agent, onEnd, voiceName.startsWith("el:") ? "" : voiceName);
-      const a = new Audio(`data:audio/mpeg;base64,${mp3}`);
-      audio = a;
-      a.onended = () => {
-        if (audio === a) {
-          audio = null;
-          onEnd?.();
-        }
-      };
-      a.play().catch(() => {
-        if (audio === a) {
-          audio = null;
-          speakBrowser(text, agent, onEnd, "");
-        }
-      });
-    });
-    return;
-  }
-  speakBrowser(text, agent, onEnd, voiceName.startsWith("el:") ? "" : voiceName);
+  const st = el ? null : naturalVoice(seed, voiceName);
+  const pieces = el ? [text] : st ? speechChunks(text) : [];
+  stopSpeaking();
+  if (pieces.length) return void speakMade(pieces, el ?? `st:${st}`, plain, onEnd);
+  plain(text);
 }
 
-/** The ElevenLabs request in flight (a newer speak or a stop cancels it). */
+/** What's being said in a made voice (a newer speak or a stop cancels it). */
 let elToken: object | null = null;
 
 function speakBrowser(text: string, agent: AgentKind, onEnd?: () => void, voiceName = ""): void {
@@ -240,10 +321,7 @@ function speakBrowser(text: string, agent: AgentKind, onEnd?: () => void, voiceN
 
 export function stopSpeaking(): void {
   elToken = null;
-  if (audio) {
-    audio.pause();
-    audio = null;
-  }
+  cutOff?.();
   current = null;
   if (ttsSupported()) speechSynthesis.cancel();
 }
@@ -468,7 +546,7 @@ let sttSeq = 0;
 
 /** Where a Whisper recording is, for the 🎤 and its box. */
 export type MicPhase =
-  | { phase: "listening"; ms: number; level: number }
+  | { phase: "listening"; ms: number; level: number; talking?: boolean }
   | { phase: "transcribing" }
   | { phase: "downloading"; progress: number; bytes?: number };
 
@@ -492,7 +570,7 @@ export function downloadingText(progress: number, bytes?: number): string {
  */
 class WhisperSession {
   private rec: MicRecorder | null = null;
-  private vad = new SilenceDetector();
+  private vad: SilenceDetector;
   private ms = 0;
   private done = false;
   private opening = true;
@@ -501,7 +579,8 @@ class WhisperSession {
   private id = "";
   private timer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private h: WhisperHandlers) {
+  constructor(private h: WhisperHandlers, silence: SilenceOptions = SILENCE) {
+    this.vad = new SilenceDetector(silence);
     void MicRecorder.open((level, ms) => this.chunk(level, ms))
       .then((rec) => {
         this.opening = false;
@@ -530,7 +609,7 @@ class WhisperSession {
     if (this.done || !this.rec) return;
     this.ms += ms;
     const v = this.vad.feed(level, ms);
-    this.h.onPhase({ phase: "listening", ms: this.ms, level });
+    this.h.onPhase({ phase: "listening", ms: this.ms, level, talking: this.vad.heardSpeech });
     if (v === "done" || v === "max") this.finish();
     else if (v === "nothing") {
       this.cancel();
@@ -720,6 +799,83 @@ export class Dictation {
     }
     this.stop();
   }
+}
+
+/** In a conversation your turn's over sooner than when dictating: a shorter pause. */
+const TALK_SILENCE: SilenceOptions = { ...SILENCE, silenceMs: 900, noSpeechMs: 12_000 };
+
+/**
+ * One turn of a conversation: the microphone opens, and what you said comes
+ * back as words once you pause. Whisper on the office's computer, or the
+ * browser's recognition if that's what you chose (or all there is). Null: no
+ * way to listen here.
+ */
+export function listenForTurn(h: EarHandlers): Ear | null {
+  const engine = activeEngine();
+  const viaBrowser = (): Ear | null => {
+    if (!recognitionCtor() || DESKTOP) return null;
+    let said = "";
+    let over = false;
+    let pause: ReturnType<typeof setTimeout> | undefined;
+    const wait = (ms: number) => {
+      clearTimeout(pause);
+      pause = setTimeout(() => d.stop(), ms);
+    };
+    const d = new Dictation(
+      (text) => {
+        said = text;
+        h.onLevel(0.1, true);
+        wait(TALK_SILENCE.silenceMs + 400);
+      },
+      () => {
+        if (over) return;
+        over = true;
+        clearTimeout(pause);
+        h.onText(said);
+      },
+      (err) => {
+        if (over) return;
+        over = true;
+        clearTimeout(pause);
+        h.onFail(err === "not-allowed" ? "The microphone is blocked: allow it, or type" : "The browser couldn't listen: type instead", true);
+      },
+    );
+    h.onLevel(0, false);
+    wait(TALK_SILENCE.noSpeechMs);
+    d.start("", "browser");
+    return {
+      finish: () => d.stop(),
+      cancel: () => {
+        over = true;
+        clearTimeout(pause);
+        d.cancel();
+      },
+    };
+  };
+  if (engine === "browser") return viaBrowser();
+  if (engine !== "whisper" && !(canRecord() && !micBlocked && !whisperRefused && whisper?.status !== "failed")) return null;
+  let other: Ear | null = null;
+  const s = new WhisperSession(
+    {
+      onPhase: (p) => {
+        if (p.phase === "listening") h.onLevel(p.level, p.talking === true);
+        else h.onHearing(p.phase === "downloading" ? downloadingText(p.progress, p.bytes) : "");
+      },
+      onText: (text) => h.onText(text),
+      onFail: (err, fallback) => {
+        if (fallback && err !== "not-allowed" && (other = viaBrowser())) return;
+        h.onFail(err === "not-allowed" ? "The microphone is blocked: allow it, or type" : err, fallback);
+      },
+    },
+    TALK_SILENCE,
+  );
+  return {
+    finish: () => (other ? other.finish() : s.finish()),
+    cancel: () => {
+      other?.cancel();
+      s.cancel();
+    },
+  };
 }
 
 /** How to start the OS's own dictation, in the desktop app. */

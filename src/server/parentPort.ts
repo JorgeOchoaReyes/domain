@@ -3,7 +3,8 @@
  * Electron utility process), the few things only the app can do — show the
  * folder picker, restart on another project, start macOS dictation — go to
  * it over this channel, and it tells the server to close up when you quit.
- * Elsewhere (npm start, a browser) none of this is here and nothing changes.
+ * `npm start` (scripts/start.mjs) does the restarting part for a browser.
+ * Elsewhere (npm run dev) none of this is here and nothing changes.
  */
 
 interface ParentPort {
@@ -26,7 +27,7 @@ const dictating = new Map<number, (r: { ok: boolean; error?: string }) => void>(
  * function that tells the app the server is listening.
  */
 export function connectToApp(closeUp: () => void): (url: string) => void {
-  if (!port) return () => {};
+  if (!port) return connectToLauncher(closeUp);
   Object.assign(globalThis, {
     __domainRelaunch: (path: string) => port.postMessage({ t: "relaunch", path }),
     __domainPickFolder: () =>
@@ -64,4 +65,24 @@ export function connectToApp(closeUp: () => void): (url: string) => void {
     }
   });
   return (url) => port.postMessage({ t: "ready", url });
+}
+
+/** Started by `npm start`: it restarts the office on another project, and says when to close up. */
+function connectToLauncher(closeUp: () => void): (url: string) => void {
+  if (process.env.DOMAIN_LAUNCHER !== "1" || !process.send) return () => {};
+  Object.assign(globalThis, { __domainRelaunch: (path: string) => process.send!({ t: "relaunch", path }) });
+  let closing = false;
+  const close = () => {
+    if (closing) return;
+    closing = true;
+    try {
+      closeUp();
+    } finally {
+      setTimeout(() => process.exit(0), 300);
+    }
+  };
+  process.on("message", (m) => (m as { t?: string } | null)?.t === "shutdown" && close());
+  // Its window was closed: the office goes with it.
+  process.on("disconnect", close);
+  return (url) => process.send!({ t: "ready", url });
 }
