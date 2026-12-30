@@ -27,6 +27,8 @@ export interface QuickCtx {
   leave(): void;
   /** Change which folder they work in. */
   projects(): void;
+  /** Try it with pretend helpers, or go back to real ones (null: the office can't restart itself here). */
+  demo: ((on: boolean) => void) | null;
 }
 
 const IDEAS: readonly [string, string][] = [
@@ -90,18 +92,19 @@ export function openQuickStart(ctx: QuickCtx): void {
   const ready = () => helpersReady(agentsState(), demo());
 
   // --- the setup, checked for you ---------------------------------------------------
+  const tryIt = () => (ctx.demo && !projectState.guest ? `<button class="btn small" data-do="demo" title="Pretend helpers in a folder of their own: nothing real changes">🎭 Try the demo</button>` : "");
   const helperRow = (): string => {
     const s = agentsState();
     const have = ready();
-    if (demo()) return row("ok", "🎭", "Demo", "Pretend helpers: try everything, nothing real is changed");
+    if (demo()) return row("ok", "🎭", "Demo", "Pretend helpers: try everything, nothing real is changed", ctx.demo ? `<button class="btn small" data-do="real">Use it for real</button>` : "");
     if (!have) return row("wait", "🤖", "AI helper", "Checking this computer…");
     if (have.length) {
       const pick = have.length > 1 ? `<select class="qs-agent" aria-label="Which AI helper">${have.map((k) => `<option value="${k}"${k === agent ? " selected" : ""}>${esc(AGENT_LABELS[k])}</option>`).join("")}</select>` : `<b>${esc(AGENT_LABELS[have[0]])}</b>`;
-      return row("ok", "🤖", pick, "Ready. If it needs signing in, I'll show you where", "", true);
+      return row("ok", "🤖", pick, "Ready. If it needs signing in, I'll show you where", tryIt(), true);
     }
     if (s!.installing) return row("wait", "⏬", `Installing ${AGENT_LABELS[s!.installing]}`, "About a minute. You can write what you want meanwhile");
-    if (!s!.npm) return row("todo", "🤖", "One thing to install first", "Helpers need Node.js. Install it, then open domain again", `<a class="btn small primary" href="https://nodejs.org/en/download" target="_blank" rel="noreferrer">Get Node.js</a>`);
-    return row("todo", "🤖", "You need an AI helper", "Free to install; you sign in with your own account", `<button class="btn small primary" data-do="install">⬇ Install Claude Code</button>`);
+    if (!s!.npm) return row("todo", "🤖", "One thing to install first", "Helpers need Node.js. Install it, then open domain again", `<a class="btn small primary" href="https://nodejs.org/en/download" target="_blank" rel="noreferrer">Get Node.js</a>${tryIt()}`);
+    return row("todo", "🤖", "You need an AI helper", "Free to install; you sign in with your own account", `<button class="btn small primary" data-do="install">⬇ Install Claude Code</button>${tryIt()}`);
   };
   const folderRow = (): string => {
     const p = projectState.info;
@@ -208,6 +211,10 @@ export function openQuickStart(ctx: QuickCtx): void {
       case "install":
         b.disabled = true;
         installAgent("claude");
+        break;
+      case "demo":
+      case "real":
+        go(() => ctx.demo?.(b.dataset.do === "demo"));
         break;
       case "folder":
         go(() => ctx.projects());

@@ -82,6 +82,8 @@ const MIME: Record<string, string> = {
 
 const CWD = process.env.DOMAIN_CWD || process.cwd();
 const SIMULATE = process.env.DOMAIN_SIMULATE === "1";
+/** Restarts the office as a demo, or back (set by what started it: see parentPort.ts); null when nothing can. */
+const demoHook = () => (globalThis as { __domainDemo?: (on: boolean) => void }).__domainDemo ?? null;
 // The office remembers who's at which desk between runs (real workers only).
 const office = new Office({ cwd: CWD, simulate: SIMULATE, trusted: () => isTrusted(CWD), memory: SIMULATE ? null : join(CWD, ".domain", "office.json") });
 // The repos open alongside the project (none until you open one): each worker works in one of them.
@@ -779,6 +781,7 @@ wss.on("connection", (ws, req: IncomingMessage & { domainRole?: ClientRec["role"
           preview: cfg.preview,
           deploy: cfg.deploy ?? (SIMULATE ? "(simulated) npm run deploy" : null),
           simulate: SIMULATE,
+          canDemo: demoHook() !== null,
           check: cfg.check ?? (SIMULATE ? "npm test (simulated)" : null),
           git: office.workspaces ? { base: office.workspaces.base() } : null,
           localModels,
@@ -1581,6 +1584,13 @@ routes.set("wake", (msg, client) => {
   const deskId = typeof msg.deskId === "string" ? msg.deskId : undefined;
   const n = office.wake(deskId);
   if (n) log.start("agent", `${client.name} woke ${n === 1 && deskId ? `the worker at ${deskId}` : `${n} worker${n === 1 ? "" : "s"}`}: each picks up its last conversation`).done(true);
+});
+// The office as a demo (pretend workers, a folder of its own), or back on your project.
+routes.set("officeDemo", (msg) => {
+  const restart = demoHook();
+  if (!restart || typeof msg.on !== "boolean" || msg.on === SIMULATE) return;
+  broadcast({ t: "projectSwitching", path: "", name: msg.on ? "the demo" : "your project", demo: msg.on });
+  restart(msg.on);
 });
 // A worker stuck (or after an update): its agent starts again, back in its last conversation.
 routes.set("restartWorker", (msg, client) => {

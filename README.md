@@ -233,6 +233,10 @@ helper, and it's never written to disk or the logs.
 
 ### Try it without any agents
 
+In the office, press **Y** (or on your first visit) and choose **🎭 Try the demo**: it
+restarts with pretend helpers in a folder of its own, and nothing real changes. **Use it
+for real**, at the bottom of the screen, brings you back to your project. From a terminal:
+
 ```bash
 npm run demo      # scripted workers that plan, present and talk back; nothing real changes
 ```

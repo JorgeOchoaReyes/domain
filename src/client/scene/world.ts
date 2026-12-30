@@ -1,3 +1,5 @@
+import { Pace } from "./pace.js";
+import { Portals } from "./portals.js";
 import { buildUpstairs, type Upstairs } from "./upstairs.js";
 import { buildWestWing, type WestWing } from "./westwing.js";
 import { contactShadows } from "./contact.js";
@@ -216,6 +218,7 @@ export class World {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // Shadows are redrawn when render() says so (see there).
     this.renderer.shadowMap.autoUpdate = false;
+    this.portals.keepShadows(this.renderer);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     // Highlights roll off instead of clipping; screens and signs keep their colors.
     this.renderer.toneMapping = THREE.NeutralToneMapping;
@@ -1254,10 +1257,16 @@ export class World {
     // In VR: one plain pass per eye, and the
     // quality stays where it is — the headset sets its own frame rate.
     if (this.renderer.xr.isPresenting) {
+      this.portals.update(this.camAt, false);
       this.renderer.render(this.scene, this.camera);
       return;
     }
     this.updateOcclusion();
+    if (this.portalsReady) {
+      const eye = this.camera.getWorldPosition(this.camAt);
+      const room = roomAt(eye.x, eye.z).id;
+      this.portals.update(eye, room === "floor" || room === "office");
+    }
     const relight = this.dimHiddenLights();
     // Shadows: every frame on High; every other frame otherwise (they mostly
     // follow you and the workers — at 30 a second nobody can tell, and it
@@ -1269,6 +1278,9 @@ export class World {
     this.trackFrame();
   }
   private shadowTick = 0;
+  /** What shows through the doors (see portals.ts); off until everything's been drawn once, in precompile. */
+  readonly portals = new Portals();
+  private portalsReady = false;
 
   /** How the furniture merge went (for the perf scripts). */
   get merged(): typeof mergeStats {
@@ -1352,6 +1364,8 @@ export class World {
       /* compiling ahead is only an optimization */
     } finally {
       restore();
+      this.portals.collect([this.office.group, this.rooms.group, this.west.group, this.gameRoom.group]);
+      this.portalsReady = true;
       // Kept, unseen: with nothing using them, the shaders would be let go again.
       stand.visible = false;
     }
@@ -1386,7 +1400,7 @@ export class World {
   // --- graphics quality ------------------------------------------------------------
 
   private quality: Quality = "balanced";
-  private frameTimes: number[] = [];
+  private pace = new Pace();
   private lastFrameAt = 0;
   /** Called when the game drops its own quality because frames were slow. */
   onAutoQuality: ((q: Quality) => void) | null = null;
@@ -1400,8 +1414,11 @@ export class World {
    */
   setQuality(q: Quality): void {
     this.quality = q;
-    this.renderer.setPixelRatio(q === "high" ? THREE.MathUtils.clamp(devicePixelRatio, 1.5, 2) : q === "balanced" ? Math.min(devicePixelRatio, 1.25) : 1);
-    this.renderer.shadowMap.enabled = q !== "fast";
+    this.pace.reset();
+    this.renderer.setPixelRatio(this.fineness());
+    const shadows = q !== "fast";
+    const flipped = this.renderer.shadowMap.enabled !== shadows;
+    this.renderer.shadowMap.enabled = shadows;
     const size = q === "high" ? 2048 : 1024;
     if (this.sun.shadow.mapSize.x !== size) {
       this.sun.shadow.mapSize.set(size, size);
@@ -1412,12 +1429,27 @@ export class World {
     const r = q === "high" ? 24 : 18;
     Object.assign(this.sun.shadow.camera, { left: -r, right: r, top: r * 0.85, bottom: -r * 0.85 });
     this.sun.shadow.camera.updateProjectionMatrix();
-    this.scene.traverse((o) => {
+    // Shadows on or off is another shader for everything; anything else isn't (and
+    // building them all again stopped the game for a second or two).
+    if (flipped) this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.isMesh && m.material) for (const mat of Array.isArray(m.material) ? m.material : [m.material]) mat.needsUpdate = true;
     });
     this.resize();
-    this.frameTimes = [];
+  }
+
+  /** The graphics card restarted and gave the picture back: shadows are drawn anew (three.js sends the rest up again by itself). */
+  graphicsBack(): void {
+    this.renderer.shadowMap.needsUpdate = true;
+    this.lastFrameAt = performance.now();
+    this.pace.reset();
+    this.renderer.setPixelRatio(this.fineness());
+  }
+
+  /** Pixels drawn for each of the screen's, at this quality and pace. */
+  private fineness(): number {
+    const q = this.quality;
+    return (q === "high" ? THREE.MathUtils.clamp(devicePixelRatio, 1.5, 2) : q === "balanced" ? Math.min(devicePixelRatio, 1.25) : 1) * this.pace.scale;
   }
 
   /** Whether this computer's graphics card is a strong one (High suits it). */
@@ -1427,20 +1459,19 @@ export class World {
     return !!info && /RTX|GTX|Radeon(\(TM\))? (RX|Pro)|Arc\b.*[AB]\d{3}|Apple M\d/i.test(String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)));
   }
 
-  /** Drop a level when the last few seconds ran under ~45 fps. */
+  /** Keep it smooth: a coarser picture first, a lower quality only if that wasn't enough (see pace.ts). */
   private trackFrame(): void {
     const now = performance.now();
-    if (this.lastFrameAt) this.frameTimes.push(now - this.lastFrameAt);
+    const ms = now - this.lastFrameAt;
     this.lastFrameAt = now;
-    if (this.frameTimes.length < 240) return;
-    const sorted = [...this.frameTimes].sort((a, b) => a - b);
-    const median = sorted[sorted.length >> 1];
-    this.frameTimes = [];
-    // A hidden tab or a modal-heavy moment can stall frames: ignore huge gaps.
-    if (!this.autoQuality || median > 200 || median < 22 || this.quality === "fast") return;
-    const next: Quality = this.quality === "high" ? "balanced" : "fast";
-    this.setQuality(next);
-    this.onAutoQuality?.(next);
+    if (!this.autoQuality) return;
+    const change = this.pace.frame(ms);
+    if (change === "scale") this.renderer.setPixelRatio(this.fineness());
+    else if (change === "drop" && this.quality !== "fast") {
+      const next: Quality = this.quality === "high" ? "balanced" : "fast";
+      this.setQuality(next);
+      this.onAutoQuality?.(next);
+    }
   }
 
   // --- keeping the view clear ------------------------------------------------------

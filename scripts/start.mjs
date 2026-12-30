@@ -123,7 +123,7 @@ async function main() {
     say(`domain needs Node.js 20 or newer (you have ${process.versions.node}). Get it from https://nodejs.org`);
     process.exit(1);
   }
-  const { demo, open, folder } = parseArgs(process.argv.slice(2));
+  let { demo, open, folder } = parseArgs(process.argv.slice(2));
   if (folder && !isFolder(folder)) {
     say(`There's no folder at ${folder}`);
     process.exit(1);
@@ -141,12 +141,15 @@ async function main() {
   if (!has("git")) say("Tip: install git (https://git-scm.com) so each helper can work on its own copy.");
 
   // (A demo keeps to a folder of its own, away from your projects.)
-  let cwd = demo && !folder ? join(tmpdir(), "domain-demo") : chooseFolder(folder, process.env, homedir());
+  const demoDir = join(tmpdir(), "domain-demo");
+  const mine = () => chooseFolder(folder, process.env, homedir());
+  let cwd = demo && !folder ? demoDir : mine();
   if (cwd !== folder) makeWorkspace(cwd);
   const port = await freePort(Number(process.env.PORT) || 8787);
   const url = `http://localhost:${port}`;
   let child = null;
   let next = null; // the folder to restart on
+  let back = null; // …and the one to go back to after a demo
   let opened = false;
   const run = () => {
     next = null;
@@ -160,6 +163,13 @@ async function main() {
         opened = true;
       } else if (m?.t === "relaunch" && isFolder(m.path)) {
         next = m.path;
+        child.send({ t: "shutdown" });
+      } else if (m?.t === "demo") {
+        // "Try the demo" (or back to your own work), from inside the office.
+        if (!demo) back = cwd;
+        demo = m.on === true;
+        next = demo ? demoDir : (back ?? mine());
+        if (demo) makeWorkspace(demoDir);
         child.send({ t: "shutdown" });
       }
     });

@@ -40,3 +40,8 @@
   .modal .qs-ask { min-height: 0; height: 64px; }
   .qs-row { padding: 6px 12px; }
 }
+/* In a demo: said all the time, out of the way (ui/demochip.ts). */
+.demo-chip { position: absolute; right: 208px; bottom: 12px; display: flex; align-items: center; gap: 10px; padding: 5px 6px 5px 12px; background: var(--paper); border: 1px solid var(--edge); border-radius: var(--radius); box-shadow: var(--shadow); font-size: 13px; font-weight: 500; white-space: nowrap; pointer-events: auto; }
+@media (max-width: 760px) { .demo-chip span { display: none; } .demo-chip { padding: 5px 6px; } }
+#hud:has(.demo-chip) .hint { bottom: 58px; }
+@media (max-width: 1240px) { #hud:has(.demo-chip) .keys { display: none; } }

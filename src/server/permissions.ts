@@ -19,6 +19,7 @@ const VISITOR: ReadonlySet<T> = new Set<T>(["join", "move", "open", "logs", "pro
 
 const HOST_ONLY: ReadonlySet<T> = new Set<T>([
   "projectOpen",
+  "officeDemo",
   "projectClone",
   "repoAdd",
   "repoClose",

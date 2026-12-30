@@ -22,6 +22,8 @@ export interface LoopConfig {
   preview: string | null;
   deploy: string | null;
   simulate: boolean;
+  /** Whether the office can restart as a demo, and back. */
+  canDemo: boolean;
   /** The check run on finished work before review. */
   check: string | null;
   /** Workers' own branches: the branch they merge into, or null outside git. */
@@ -60,7 +62,7 @@ export function ingestLoop(msg: ServerMessage): void {
   }
   switch (msg.t) {
     case "config":
-      loopState.config = { project: msg.project, preview: msg.preview, deploy: msg.deploy, simulate: msg.simulate, check: msg.check, git: msg.git, localModels: msg.localModels ?? [] };
+      loopState.config = { project: msg.project, preview: msg.preview, deploy: msg.deploy, simulate: msg.simulate, canDemo: msg.canDemo === true, check: msg.check, git: msg.git, localModels: msg.localModels ?? [] };
       break;
     case "localModels":
       if (loopState.config) loopState.config.localModels = msg.models;

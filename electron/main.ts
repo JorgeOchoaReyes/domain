@@ -67,7 +67,17 @@ function savePrefs(p: Prefs): void {
 /** Open the office on another project: remember it and restart on it. */
 function relaunchOn(path: string): void {
   savePrefs({ ...loadPrefs(), project: path });
-  app.relaunch();
+  app.relaunch({ args: process.argv.slice(1).filter((a) => a !== "--demo") });
+  app.exit(0);
+}
+
+/** Started as a demo (pretend workers, a folder of its own): asked for inside the office. */
+const inDemo = process.argv.includes("--demo");
+if (inDemo) process.env.DOMAIN_SIMULATE = "1";
+
+/** Restart as a demo, or back on your project (which it never forgot). */
+function relaunchDemo(on: boolean): void {
+  app.relaunch({ args: [...process.argv.slice(1).filter((a) => a !== "--demo"), ...(on ? ["--demo"] : [])] });
   app.exit(0);
 }
 
@@ -97,6 +107,7 @@ async function pickProject(): Promise<string | null> {
  * Documents/domain/workspace, made ready for git.
  */
 function resolveProject(): string {
+  if (inDemo) return ensureWorkspace(join(app.getPath("temp"), "domain-demo"));
   if (isFolder(process.env.DOMAIN_CWD)) return process.env.DOMAIN_CWD;
   const saved = loadPrefs().project;
   if (isFolder(saved)) return saved;
@@ -333,13 +344,15 @@ async function startServer(): Promise<string> {
     return await new Promise<string>((resolve, reject) => {
       const child = utilityProcess.fork(entry, [], { env: { ...process.env }, serviceName: "domain office", stdio: "inherit" });
       const timer = setTimeout(() => reject(new Error("the office's server didn't start in time")), 30_000);
-      child.on("message", (m: { t?: string; url?: string; path?: string; id?: number }) => {
+      child.on("message", (m: { t?: string; url?: string; path?: string; id?: number; on?: boolean }) => {
         if (m.t === "ready" && m.url) {
           clearTimeout(timer);
           resolve(m.url);
         } else if (m.t === "relaunch" && m.path) {
           const path = m.path;
           setTimeout(() => relaunchOn(path), 600);
+        } else if (m.t === "demo") {
+          setTimeout(() => relaunchDemo(m.on === true), 600);
         } else if (m.t === "pickFolder") {
           void pickProject().then((path) => child.postMessage({ t: "pickedFolder", id: m.id, path }));
         } else if (m.t === "dictate") {
@@ -360,6 +373,7 @@ async function startServer(): Promise<string> {
     // In here: the same hooks, as globals.
     Object.assign(globalThis, {
       __domainRelaunch: (path: string) => setTimeout(() => relaunchOn(path), 600),
+      __domainDemo: (on: boolean) => setTimeout(() => relaunchDemo(on), 600),
       __domainPickFolder: () => pickProject(),
       __domainDictate: () => dictate(),
     });

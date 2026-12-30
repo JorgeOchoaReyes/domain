@@ -105,7 +105,12 @@ export function ingestProjects(msg: ServerMessage): void {
       break;
     case "projectSwitching":
       switchingTo = msg.path;
+      switchingDemo = msg.demo ?? null;
       showSwitching(msg.name, msg.path);
+      return;
+    case "config":
+      // Back up as a demo, or from one: start afresh.
+      if (switchingDemo !== null && msg.simulate === switchingDemo) return location.reload();
       return;
     default:
       return;
@@ -583,12 +588,14 @@ function create(): void {
 /** The office is restarting on another project: a calm full-screen card while it does. */
 /** The folder the office is restarting on, if it is. */
 let switchingTo = "";
+/** Whether it's restarting as a demo (true), or from one (false). */
+let switchingDemo: boolean | null = null;
 
 function showSwitching(name: string, path: string): void {
   if (document.querySelector(".pj-switching")) return;
   const el = document.createElement("div");
   el.className = "pj-switching";
-  el.innerHTML = `<div class="pj-sw-card">${icon("spinner", 34)}<h2>Opening ${esc(name)}…</h2><code>${esc(path)}</code><p>The office restarts in that folder. Each project keeps its own goals and progress.</p></div>`;
+  el.innerHTML = `<div class="pj-sw-card">${icon("spinner", 34)}<h2>Opening ${esc(name)}…</h2>${path ? `<code>${esc(path)}</code><p>The office restarts in that folder. Each project keeps its own goals and progress.</p>` : `<p>The office restarts. This only takes a moment.</p>`}</div>`;
   document.body.appendChild(el);
   // If nothing restarts us (browser mode), don't leave the card up forever.
   setTimeout(() => el.remove(), 12_000);

@@ -72,7 +72,7 @@ import { openHire, openTeam, type TeamContext } from "./ui/team.js";
 import { ingestPods, initPods, podsState } from "./ui/pods.js";
 import { PodSigns } from "./scene/podsigns.js";
 import { openPolicy } from "./ui/policy.js";
-import { loopState, type LoopHandlers } from "./ui/loop.js";
+import { loopState, onLoop, type LoopHandlers } from "./ui/loop.js";
 import { openHuddle } from "./ui/huddle.js";
 import { openPipeline } from "./ui/pipeline.js";
 import { MISSION } from "../shared/layout.js";
@@ -89,6 +89,8 @@ import { VrFlows } from "./vr/flows.js";
 import type { Idea } from "../shared/ideas.js";
 import { pickCharacter } from "./ui/charpick.js";
 import { openQuickStart, quickDraftArrived } from "./ui/quickstart.js";
+import { DemoChip } from "./ui/demochip.js";
+import { watchGraphics } from "./crash.js";
 import { Rollout, staffFor } from "../shared/quickstart.js";
 import type { StandupDraft } from "../shared/standupDraft.js";
 import { esc, escapeModal, modalOpen } from "./ui/modal.js";
@@ -284,6 +286,7 @@ function openAsk(first = false): void {
       assistant.markToured();
       hud.toast("👋 Look around! When you're ready, press Y and say what you want done");
     },
+    demo: loopState.config?.canDemo && !guestRole() ? setDemo : null,
     projects: () => {
       openProjects(projectActions());
       // Back to where you were once that's closed (another folder restarts the office on it).
@@ -295,6 +298,14 @@ function openAsk(first = false): void {
     },
   });
 }
+
+/** Restart the office with pretend helpers, or real ones again: either way, it opens by asking what you want done. */
+function setDemo(on: boolean): void {
+  save("domain.askNext", true);
+  net.send({ t: "officeDemo", on });
+}
+const demoChip = new DemoChip(document.getElementById("hud")!, () => setDemo(false));
+onLoop(() => demoChip.update(!!loopState.config?.simulate, !!loopState.config?.canDemo && !guestRole()));
 
 /** Start a plan: helpers in, the goal set, and its tasks out as each comes free. */
 function startPlan(plan: StandupDraft, agent: AgentKind): void {
@@ -2693,6 +2704,7 @@ void (async () => {
 world.loop(frame);
 // Compile every shader behind the loading screen (no hitch the first time a room
 // comes into view), then let the character picker show over the office.
+watchGraphics(canvas, () => world.graphicsBack());
 void world.precompile().finally(() => requestAnimationFrame(() => document.getElementById("loading")?.classList.add("done")));
 /** Who you are now: remembered, and what everyone sees. */
 function becomeMe(name: string, look: Look): void {
@@ -2712,9 +2724,12 @@ function changeLook(): void {
 void (myName ? Promise.resolve({ name: myName, look: myLook }) : pickCharacter(myName, myLook)).then(({ name, look }) => {
   joined = true;
   standupDue = true;
-  welcomeDue = !assistant.toured;
-  // Once, after an update: where the new things are.
+  // (Just into the demo, or out of it: asked again what you want done.)
+  welcomeDue = !assistant.toured || load("domain.askNext", false);
+  save("domain.askNext", false);
+  // Once, after an update: where the new things are. (To someone new, it's all new.)
   try {
+    if (!assistant.toured) localStorage.setItem("domain.seenNews", "dock-1");
     if (assistant.toured && localStorage.getItem("domain.seenNews") !== "dock-1") {
       localStorage.setItem("domain.seenNews", "dock-1");
       setTimeout(

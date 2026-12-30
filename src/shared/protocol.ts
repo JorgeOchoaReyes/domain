@@ -402,6 +402,8 @@ export type ClientMessage =
   | { t: "projectInfo" }
   /** Switch the office to another folder (the app restarts on it). */
   | { t: "projectOpen"; path: string }
+  /** Try the office with pretend workers in a folder of its own (or go back to your project): it restarts. */
+  | { t: "officeDemo"; on: boolean }
   /** Clone a repo (URL or owner/repo) into the projects folder, then open it. */
   | { t: "projectClone"; url: string; add?: boolean }
   /** Open another repo alongside the project (no restart): a folder, or the picker when empty. Answered with "project". */
@@ -544,7 +546,7 @@ export type ServerMessage =
       workers?: RepoWorker[];
     }
   /** The office is switching to another project: the app restarts on it. */
-  | { t: "projectSwitching"; path: string; name: string }
+  | { t: "projectSwitching"; path: string; name: string; demo?: boolean }
   | { t: "githubAccount"; account: GithubAccount | null; error?: string }
   | { t: "githubRepos"; repos: GithubRepo[]; error?: string }
   /** Repos you could open: on this computer (not open yet), and on GitHub (null when not signed in). */
@@ -601,7 +603,7 @@ export type ServerMessage =
    * the laptop's browser opens, and the deploy command "Ship it" runs (null
    * if none is configured — then a worker is asked to ship instead).
    */
-  | { t: "config"; project: string; preview: string | null; deploy: string | null; simulate: boolean; check: string | null; git: { base: string | null } | null; localModels: string[] }
+  | { t: "config"; project: string; preview: string | null; deploy: string | null; simulate: boolean; canDemo?: boolean; check: string | null; git: { base: string | null } | null; localModels: string[] }
   /** Models served on this computer, and what's known of each (context window, speed here). */
   | { t: "localModels"; models: string[]; info: Record<string, LocalModelInfo> }
   /** Dev servers found running on this machine, in reply to a probe. */

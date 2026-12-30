@@ -294,6 +294,35 @@ const RUBBER = new THREE.MeshStandardMaterial({ color: "#2a2927", roughness: 0.7
 const PAINTED = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42 });
 const LED = new THREE.MeshBasicMaterial({ color: "#d9f6ff" });
 
+/** Shapes made once and used by every robot that has them. */
+const madeOnce = new Map<string, THREE.BufferGeometry>();
+function shared(key: string, make: () => THREE.BufferGeometry): THREE.BufferGeometry {
+  let g = madeOnce.get(key);
+  if (!g) madeOnce.set(key, (g = make()));
+  return g;
+}
+
+/** Several shapes as one (their positions, normals and any colors). */
+function join(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  return mergeGeometries(
+    parts.map((p) => {
+      const g = p.index ? p.toNonIndexed() : p;
+      for (const k of Object.keys(g.attributes)) if (!["position", "normal", "color"].includes(k)) g.deleteAttribute(k);
+      return g;
+    }),
+  );
+}
+
+/** A copy with a color in every corner. */
+export function paintedIn(from: THREE.BufferGeometry, color: THREE.Color): THREE.BufferGeometry {
+  const g = from.index ? from.toNonIndexed() : from.clone();
+  const n = g.attributes.position.count;
+  const c = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) color.toArray(c, i * 3);
+  return g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+}
+export { join as joined };
+
 export class Bot {
   readonly root = new THREE.Group();
   /** The look it was built with, as a key (rebuild the bot when it changes). */
@@ -338,26 +367,45 @@ export class Bot {
     this.buildFace(l, add, dark);
     this.buildHat(l, add, dark);
     this.buildAccessory(l, add, ink, dark);
-    // Antenna with the status bulb.
     add(g.antenna, RUBBER, 0, 1.04, 0);
+    this.bake();
+    // Antenna with the status bulb.
     this.bulb = toonUnique(STATUS_BULB.booting);
-    add(g.bulb, this.bulb, 0, 1.14, 0);
-    add(g.chest, this.bulb, 0, 0.35, 0.236);
+    add(shared("lights", () => join([g.bulb.clone().translate(0, 1.14, 0), g.chest.clone().translate(0, 0.35, 0.236)])), this.bulb);
 
     const arm = (x: number) => {
       const pivot = new THREE.Group();
       pivot.position.set(x, 0.42, 0.03);
-      pivot.add(mesh(g.joint, RUBBER, 0, 0, 0, false));
-      pivot.add(mesh(g.arm, SHELL, 0, -0.13, 0));
+      pivot.add(mesh(shared("arm", () => join([paintedIn(g.joint, RUBBER.color), paintedIn(g.arm, SHELL.color).translate(0, -0.13, 0)])), PAINTED));
       this.body.add(pivot);
       return pivot;
     };
     this.armL = arm(-0.25);
     this.armR = arm(0.25);
     for (const sx of [-1, 1]) {
-      const foot = add(g.foot, RUBBER, sx * 0.11, 0.1, 0.05, true);
+      const foot = add(g.foot, RUBBER, sx * 0.11, 0.1, 0.05);
       foot.rotation.x = Math.PI / 2;
       this.feet.push(foot);
+    }
+  }
+
+  /**
+   * What never moves on its own — head, body, hat and all — drawn as one piece
+   * for the paint, one for the glass and one for the light: a robot was twenty
+   * draws, and a full office has dozens of them. Shared by everyone with this look.
+   */
+  private bake(): void {
+    const still = this.body.children.filter((o): o is THREE.Mesh => (o as THREE.Mesh).isMesh && !this.eyes.includes(o as THREE.Mesh));
+    const by = new Map<THREE.Material, THREE.Mesh[]>([[PAINTED, []], [GLASS, []], [LED, []]]);
+    for (const m of still) (by.get(m.material as THREE.Material) ?? by.get(PAINTED)!).push(m);
+    this.body.remove(...still);
+    for (const [material, ms] of by) {
+      if (!ms.length) continue;
+      const kind = material === PAINTED ? "paint" : material === GLASS ? "glass" : "light";
+      const g = shared(`${this.lookKey}|${kind}`, () =>
+        join(ms.map((m) => (m.updateMatrix(), (material === PAINTED ? paintedIn(m.geometry, (m.material as THREE.MeshStandardMaterial).color) : m.geometry.clone()).applyMatrix4(m.matrix)))),
+      );
+      this.body.add(mesh(g, material, 0, 0, 0, material === PAINTED));
     }
   }
 
@@ -383,7 +431,7 @@ export class Bot {
         const n = src.attributes.position.count;
         const c = new Float32Array(n * 3);
         for (let i = 0; i < n; i++) own.color.toArray(c, i * 3);
-        g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+        g.setAttribute("color", src.attributes.color ?? new THREE.BufferAttribute(c, 3));
       }
       by.get(material)!.push(g.applyMatrix4(m.matrixWorld));
     });

@@ -1,8 +1,8 @@
 import * as THREE from "three";
 import { Terminal } from "@xterm/headless";
 import type { WorkerStatus } from "../../shared/protocol.js";
-import { STATUS_BULB } from "./characters.js";
-import { FONT, mesh, roundedBox, toon } from "./toon.js";
+import { STATUS_BULB, joined, paintedIn } from "./characters.js";
+import { FONT, mesh, roundedBox, toon, toonUnique } from "./toon.js";
 
 /**
  * A laptop on a desk whose screen shows its worker's terminal, live. Output is
@@ -87,6 +87,24 @@ export function paintTerm(g: CanvasRenderingContext2D, term: Terminal, x0: numbe
   }
 }
 
+let caseShape: THREE.BufferGeometry | null = null;
+let caseMat: THREE.Material | null = null;
+function makeCase(): THREE.BufferGeometry {
+  const shell = toon("#c4bfb3").color;
+  const lid = paintedIn(roundedBox(0.6, 0.4, 0.02, 0.03), shell).translate(0, 0.2, 0).rotateX(-0.32).translate(0, 0.03, -0.2);
+  return joined([
+    paintedIn(roundedBox(0.6, 0.03, 0.42, 0.03), shell).translate(0, 0.015, 0),
+    paintedIn(roundedBox(0.5, 0.005, 0.22, 0.02), toon("#3b3a37").color).translate(0, 0.032, 0.03),
+    lid,
+  ]);
+}
+function makeCaseMat(): THREE.Material {
+  const m = toonUnique("#ffffff");
+  m.color.set("#ffffff");
+  m.vertexColors = true;
+  return m;
+}
+
 export class Laptop {
   readonly group = new THREE.Group();
   private term = new Terminal({ cols: COLS, rows: ROWS, allowProposedApi: true, scrollback: 0 });
@@ -108,13 +126,11 @@ export class Laptop {
     this.texture.colorSpace = THREE.SRGBColorSpace;
     this.texture.anisotropy = 4;
 
-    const shell = toon("#c4bfb3");
-    this.group.add(mesh(roundedBox(0.6, 0.03, 0.42, 0.03), shell, 0, 0.015, 0));
-    this.group.add(mesh(roundedBox(0.5, 0.005, 0.22, 0.02), toon("#3b3a37"), 0, 0.032, 0.03, false));
+    // Its case is one piece, shared by every desk's: there's one on each of them.
+    this.group.add(mesh((caseShape ??= makeCase()), (caseMat ??= makeCaseMat()), 0, 0, 0, false));
     const lid = new THREE.Group();
     lid.position.set(0, 0.03, -0.2);
     lid.rotation.x = -0.32;
-    lid.add(mesh(roundedBox(0.6, 0.4, 0.02, 0.03), shell, 0, 0.2, 0));
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.344), new THREE.MeshBasicMaterial({ map: this.texture }));
     screen.position.set(0, 0.205, 0.012);
     lid.add(screen);

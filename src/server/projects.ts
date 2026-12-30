@@ -297,7 +297,8 @@ export function createProjects(ctx: ServerCtx, deps: ProjectDeps = {}): Projects
   }
 
   /** Record where we are now, so it's in Recent. */
-  void info().then((i) => rememberProject(i.path, i.github ? `${i.github.owner}/${i.github.repo}` : null, { file: prefsFile }));
+  // (A demo's folder isn't a project of yours; the tests, with a list of their own, check that it's kept.)
+  if (!ctx.simulate || process.env.DOMAIN_PREFS) void info().then((i) => rememberProject(i.path, i.github ? `${i.github.owner}/${i.github.repo}` : null, { file: prefsFile }));
 
   /** Switch the office to `path`: remember it, tell everyone, restart on it. */
   async function open(path: string, ws: WebSocket): Promise<void> {

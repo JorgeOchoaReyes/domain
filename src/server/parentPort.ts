@@ -30,6 +30,7 @@ export function connectToApp(closeUp: () => void): (url: string) => void {
   if (!port) return connectToLauncher(closeUp);
   Object.assign(globalThis, {
     __domainRelaunch: (path: string) => port.postMessage({ t: "relaunch", path }),
+    __domainDemo: (on: boolean) => port.postMessage({ t: "demo", on }),
     __domainPickFolder: () =>
       new Promise<string | null>((resolve) => {
         const id = ++nextId;
@@ -70,7 +71,10 @@ export function connectToApp(closeUp: () => void): (url: string) => void {
 /** Started by `npm start`: it restarts the office on another project, and says when to close up. */
 function connectToLauncher(closeUp: () => void): (url: string) => void {
   if (process.env.DOMAIN_LAUNCHER !== "1" || !process.send) return () => {};
-  Object.assign(globalThis, { __domainRelaunch: (path: string) => process.send!({ t: "relaunch", path }) });
+  Object.assign(globalThis, {
+    __domainRelaunch: (path: string) => process.send!({ t: "relaunch", path }),
+    __domainDemo: (on: boolean) => process.send!({ t: "demo", on }),
+  });
   let closing = false;
   const close = () => {
     if (closing) return;
